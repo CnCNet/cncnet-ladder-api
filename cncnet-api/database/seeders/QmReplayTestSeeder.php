@@ -184,7 +184,6 @@ class QmReplayTestSeeder extends Seeder
                 [
                     'match_ai'          => 0,
                     'match_any_map'     => 1,
-                    'allow_observers'   => 1,
                     'skip_score_screen' => 0,
                 ]
             );

@@ -347,32 +347,13 @@ class AccountController extends Controller
             $userSettings->user_id = $user->id;
         }
         $userSettings->disabledPointFilter = $request->disabledPointFilter == "on" ? true : false;
-        $userSettings->do_not_match_yuri = $request->do_not_match_yuri == "on" ? true : false;
         $userSettings->skip_score_screen = $request->skip_score_screen == "on" ? true : false;
         $userSettings->match_any_map = $request->match_any_map == "on" ? true : false;
         $userSettings->is_anonymous = $request->is_anonymous == "on" ? true : false;
         $userSettings->match_ai = $request->matchAI == "on" ? true : false;
 
-        // Handle observer mode (radio/dropdown input)
-        $observerMode = $request->observer_mode;
-        $oldObserverMode = $userSettings->observer_mode;
-
-        if (in_array($observerMode, ['play', 'observe_only', 'play_and_observe'])) {
-            $userSettings->observer_mode = $observerMode;
-        } else {
-            $userSettings->observer_mode = null; // Default/fallback for invalid values
-        }
-
-        // Log if value changed
-        if ($oldObserverMode !== $userSettings->observer_mode) {
-            Log::info('Observer mode changed via web form', [
-                'user_id' => $user->id,
-                'old_value' => $oldObserverMode,
-                'new_value' => $userSettings->observer_mode
-            ]);
-        }
-
-        $userSettings->allow_observers = $request->allowObservers == "on" ? true : false;
+        $observerMode = $request->input('observer_mode');
+        $userSettings->applyObserverMode($user, is_string($observerMode) ? $observerMode : null, 'web');
         $userSettings->save();
 
         # Remove avatar?

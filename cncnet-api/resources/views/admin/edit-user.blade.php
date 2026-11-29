@@ -88,13 +88,6 @@
 
                     <p class="mt-2 mb-2">
                         <label>
-                            <input id="do_not_match_yuri" type="checkbox" name="do_not_match_yuri" {{ $user->userSettings->do_not_match_yuri ? 'checked' : '' }} />
-                            do_not_match_yuri
-                        </label>
-                    </p>
-
-                    <p class="mt-2 mb-2">
-                        <label>
                             <input id="is_anonymous" type="checkbox" name="is_anonymous"
                                 {{ $user->userSettings->is_anonymous && !$user->isModerator() ? 'checked' : '' }}
                                 {{ $user->isModerator() ? 'disabled' : '' }} />
