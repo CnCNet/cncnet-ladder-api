@@ -102,4 +102,27 @@ class LadderSetupSpawnOptionTest extends TestCase
 
         $this->assertNull(SpawnOptionValue::find($sov->id));
     }
+
+    // FR-016: removing a value that no longer exists shows an error instead of a server error
+    public function test_removing_a_missing_value_flashes_error(): void
+    {
+        $sov = $this->makeValue('6');
+        $id = $sov->id;
+        $sov->delete();
+
+        $this->postOptval(['id' => $id, 'value' => '6', 'update' => 2])
+            ->assertRedirect('/admin/setup/' . $this->ladder->id . '/edit?tab=maps')
+            ->assertSessionHas('error', 'Option not found, it may already have been removed.')
+            ->assertSessionMissing('success');
+    }
+
+    // FR-016: Remove on the Add row ('new') is not offered, but must not crash if posted
+    public function test_removing_new_flashes_error(): void
+    {
+        $this->postOptval(['id' => 'new', 'value' => '6', 'update' => 2])
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $this->assertSame(0, SpawnOptionValue::where('ladder_id', $this->ladder->id)->count());
+    }
 }

@@ -311,6 +311,12 @@ class AdminController extends Controller
 
         if ($request->update !== null && $request->update == 2)
         {
+            if ($sov === null || !$sov->exists)
+            {
+                $request->session()->flash('error', "Option not found, it may already have been removed.");
+                return redirect()->back();
+            }
+
             $sov->delete();
             $request->session()->flash('success', "Option has been deleted.");
         }
