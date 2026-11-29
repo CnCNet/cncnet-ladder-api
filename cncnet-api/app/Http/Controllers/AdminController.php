@@ -187,7 +187,7 @@ class AdminController extends Controller
         $mapPools = $ladder->mapPools;
         $maps = $ladder->maps;
         $user = $request->user();
-        $spawnOptions = \App\Models\SpawnOption::all();
+        $spawnOptions = \App\Models\SpawnOption::with('name')->get();
         $ladderTypes = \App\Models\Ladder::LADDER_TYPES;
 
         // Only a whitelisted key is ever rendered; anything else falls back to General.
@@ -337,11 +337,31 @@ class AdminController extends Controller
         }
         else
         {
-            $qmMapId = $request->filled('qm_map_id') ? (int) $request->qm_map_id : null;
-            if ($qmMapId !== null && !$this->qmMapBelongsToLadder($qmMapId, $ladderId))
+            if (!$request->filled('spawn_option_id') || !\App\Models\SpawnOption::whereKey($request->spawn_option_id)->exists())
             {
-                $request->session()->flash('error', "Map not found on this ladder.");
+                $request->session()->flash('error', "Spawn option not found.");
                 return redirect()->back();
+            }
+
+            if ($request->value === null || trim((string) $request->value) === '')
+            {
+                $request->session()->flash('error', "A value is required.");
+                return redirect()->back();
+            }
+
+            if ($sov->exists)
+            {
+                // An update keeps the option's scope; a map option never becomes ladder-wide, or the reverse.
+                $qmMapId = $sov->qm_map_id !== null ? (int) $sov->qm_map_id : null;
+            }
+            else
+            {
+                $qmMapId = $request->filled('qm_map_id') ? (int) $request->qm_map_id : null;
+                if ($qmMapId !== null && !$this->qmMapBelongsToLadder($qmMapId, $ladderId))
+                {
+                    $request->session()->flash('error', "Map not found on this ladder.");
+                    return redirect()->back();
+                }
             }
 
             // Map options are tied to their map; ladder options to the ladder in the URL.

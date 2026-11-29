@@ -64,7 +64,7 @@
                     <input type="hidden" name="id" value="{{ $rule->id }}">
                     <input type="hidden" name="allowed_sides_present" value="1">
 
-                    @php $sideIdsAllowed = explode(',', (string) $rule->allowed_sides); @endphp
+                    @php $sideIdsAllowed = array_map('trim', explode(',', (string) $rule->allowed_sides)); @endphp
                     <fieldset class="mb-3">
                         <legend class="form-label fs-6">Allowed Sides</legend>
                         <div class="ladder-setup-checklist">

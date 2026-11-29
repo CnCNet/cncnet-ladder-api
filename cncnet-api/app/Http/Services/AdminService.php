@@ -32,16 +32,27 @@ class AdminService
 
     public function saveQMLadderRulesRequest($request, $ladderId)
     {
-        $ladderRule = QmLadderRules::where("id", "=", $request->id)->first();
-
         if ($request->id == "new")
         {
+            // A double submit or a stale tab must not create a second set of rules.
+            if (QmLadderRules::where('ladder_id', '=', $ladderId)->exists())
+            {
+                $request->session()->flash('error', 'Quick Match rules already exist for this ladder');
+                return redirect()->back();
+            }
+
             $ladderRule = QmLadderRules::newDefault($ladderId);
             $ladderRule->save();
             $request->session()->flash('success', 'Default Quick Match rules added');
             return redirect()->back();
         }
-        else if ($ladderRule == null)
+
+        // Only the rules of the ladder in the URL; another ladder's id is treated as not found.
+        $ladderRule = QmLadderRules::where('id', '=', $request->id)
+            ->where('ladder_id', '=', $ladderId)
+            ->first();
+
+        if ($ladderRule == null)
         {
             $request->session()->flash('error', 'Error no ladder rules found');
             return redirect()->back();

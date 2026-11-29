@@ -272,4 +272,40 @@ class LadderSetupRulesTest extends TestCase
 
         $this->assertEquals(32, $rule->fresh()->wol_k);
     }
+
+    // Security: another ladder's rules id is treated as not found (FR-029)
+    public function test_cannot_update_another_ladders_rules(): void
+    {
+        $foreign = QmLadderRules::factory()->create(['ladder_id' => Ladder::factory()->create()->id, 'wol_k' => 32]);
+
+        $this->postRules(['id' => $foreign->id, 'wol_k' => 1])
+            ->assertRedirect()
+            ->assertSessionHas('error', 'Error no ladder rules found');
+
+        $this->assertEquals(32, $foreign->fresh()->wol_k);
+    }
+
+    // Security: another ladder's rules cannot be deleted through this ladder's URL
+    public function test_cannot_delete_another_ladders_rules(): void
+    {
+        $foreign = QmLadderRules::factory()->create(['ladder_id' => Ladder::factory()->create()->id]);
+
+        $this->postRules(['id' => $foreign->id, 'submit' => 'delete'])
+            ->assertSessionHas('error', 'Error no ladder rules found');
+
+        $this->assertNotNull(QmLadderRules::find($foreign->id));
+    }
+
+    // A repeated "Enable QuickMatch" (double submit, stale tab) does not create a second set of rules
+    public function test_new_does_not_duplicate_existing_rules(): void
+    {
+        $rule = $this->makeRule();
+
+        $this->postRules(['id' => 'new'])
+            ->assertRedirect()
+            ->assertSessionHas('error', 'Quick Match rules already exist for this ladder');
+
+        $this->assertSame(1, QmLadderRules::where('ladder_id', $this->ladder->id)->count());
+        $this->assertNotNull($rule->fresh());
+    }
 }

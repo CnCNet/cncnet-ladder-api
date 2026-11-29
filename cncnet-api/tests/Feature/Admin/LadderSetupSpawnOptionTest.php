@@ -217,6 +217,49 @@ class LadderSetupSpawnOptionTest extends TestCase
         $this->assertNull(SpawnOptionValue::find($sov->id));
     }
 
+    // Validation: a missing or unknown spawn option is rejected instead of causing a SQL error
+    public function test_missing_or_unknown_spawn_option_is_rejected(): void
+    {
+        $this->postOptval(['id' => 'new', 'value' => '6', 'update' => 1, 'spawn_option_id' => ''])
+            ->assertRedirect()
+            ->assertSessionHas('error', 'Spawn option not found.');
+
+        $this->postOptval(['id' => 'new', 'value' => '6', 'update' => 1, 'spawn_option_id' => 99999])
+            ->assertSessionHas('error', 'Spawn option not found.');
+
+        $this->assertSame(0, SpawnOptionValue::where('ladder_id', $this->ladder->id)->count());
+    }
+
+    // Validation: an empty value is rejected
+    public function test_empty_value_is_rejected(): void
+    {
+        $sov = $this->makeValue('6');
+
+        $this->postOptval(['id' => $sov->id, 'value' => '', 'update' => 1])
+            ->assertSessionHas('error', 'A value is required.');
+
+        $this->assertSame('6', $sov->fresh()->value->string);
+    }
+
+    // An update keeps a map option on its map even if the request omits qm_map_id
+    public function test_updating_a_map_option_keeps_its_scope(): void
+    {
+        $qmMap = $this->makeQmMap($this->ladder);
+        $sov = new SpawnOptionValue();
+        $sov->qm_map_id = $qmMap->id;
+        $sov->spawn_option_id = $this->option->id;
+        $sov->value_id = SpawnOptionString::findOrCreate('6')->id;
+        $sov->save();
+
+        $this->postOptval(['id' => $sov->id, 'value' => '5', 'update' => 1, 'qm_map_id' => ''])
+            ->assertSessionHas('success', 'Option has been updated.');
+
+        $sov = $sov->fresh();
+        $this->assertSame($qmMap->id, (int) $sov->qm_map_id);
+        $this->assertNull($sov->ladder_id);
+        $this->assertSame('5', $sov->value->string);
+    }
+
     // Security: another ladder's map option cannot be removed through this ladder's URL
     public function test_cannot_remove_another_ladders_map_option(): void
     {

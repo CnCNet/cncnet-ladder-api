@@ -225,6 +225,23 @@ class LadderSetupPageTest extends TestCase
         $this->assertMatchesRegularExpression('/id="add_side_local_id"[^>]*value="10"/', $pane);
     }
 
+    // FR-013: stored lists with spaces ("0, 1") still check the right boxes, so saving does not drop sides
+    public function test_allowed_sides_with_spaces_are_checked(): void
+    {
+        Side::create(['ladder_id' => $this->ladder->id, 'local_id' => 0, 'name' => 'Allies']);
+        Side::create(['ladder_id' => $this->ladder->id, 'local_id' => 1, 'name' => 'Soviet']);
+        Side::create(['ladder_id' => $this->ladder->id, 'local_id' => 2, 'name' => 'Yuri']);
+        $rule = $this->makeRule();
+        $rule->allowed_sides = '0, 1';
+        $rule->save();
+
+        $pane = $this->pane($this->actingAs($this->ladderAdmin())->get($this->url . '?tab=factions')->getContent(), 'factions');
+
+        $this->assertMatchesRegularExpression('/name="allowed_sides\[\]"\s+value="0"\s+checked/', $pane);
+        $this->assertMatchesRegularExpression('/name="allowed_sides\[\]"\s+value="1"\s+checked/', $pane);
+        $this->assertDoesNotMatchRegularExpression('/name="allowed_sides\[\]"\s+value="2"\s+checked/', $pane);
+    }
+
     // FR-012 (no sides yet: first index is 0)
     public function test_next_side_index_is_zero_without_sides(): void
     {
