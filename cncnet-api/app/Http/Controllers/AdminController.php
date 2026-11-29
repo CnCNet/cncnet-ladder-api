@@ -302,33 +302,51 @@ class AdminController extends Controller
         return $this->adminService->saveQMLadderRulesRequest($request, $ladderId);
     }
 
-    public function editSpawnOptionValue(Request $request)
+    /**
+     * Add, update or remove a spawn option value, either ladder-wide (no qm_map_id)
+     * or for one map of this ladder's map pools (qm_map_id). Only values that belong
+     * to the ladder in the URL can be changed; the ladder_id field in the request is ignored.
+     */
+    public function editSpawnOptionValue(Request $request, $ladderId)
     {
+        $ladderId = (int) $ladderId;
+
         if ($request->id == "new")
             $sov = new \App\Models\SpawnOptionValue;
         else
             $sov = \App\Models\SpawnOptionValue::find($request->id);
 
-        if ($request->update !== null && $request->update == 2)
+        if ($sov !== null && $sov->exists && !$this->spawnOptionValueBelongsToLadder($sov, $ladderId))
         {
-            if ($sov === null || !$sov->exists)
-            {
-                $request->session()->flash('error', "Option not found, it may already have been removed.");
-                return redirect()->back();
-            }
+            // Treat another ladder's option as missing rather than revealing that it exists.
+            $sov = null;
+        }
 
+        $isDelete = $request->update !== null && $request->update == 2;
+
+        if ($sov === null || ($isDelete && !$sov->exists))
+        {
+            $request->session()->flash('error', "Option not found, it may already have been removed.");
+            return redirect()->back();
+        }
+
+        if ($isDelete)
+        {
             $sov->delete();
             $request->session()->flash('success', "Option has been deleted.");
         }
         else
         {
-            if ($sov == null)
+            $qmMapId = $request->filled('qm_map_id') ? (int) $request->qm_map_id : null;
+            if ($qmMapId !== null && !$this->qmMapBelongsToLadder($qmMapId, $ladderId))
             {
-                $sov = new \App\Models\SpawnOptionValue;
+                $request->session()->flash('error', "Map not found on this ladder.");
+                return redirect()->back();
             }
 
-            $sov->ladder_id = $request->ladder_id;
-            $sov->qm_map_id = $request->qm_map_id;
+            // Map options are tied to their map; ladder options to the ladder in the URL.
+            $sov->ladder_id = $qmMapId === null ? $ladderId : null;
+            $sov->qm_map_id = $qmMapId;
             $sov->spawn_option_id = $request->spawn_option_id;
             $sov->value_id = SpawnOptionString::findOrCreate($request->value)->id;
             $sov->save();
@@ -336,6 +354,23 @@ class AdminController extends Controller
         }
 
         return redirect()->back();
+    }
+
+    private function spawnOptionValueBelongsToLadder(\App\Models\SpawnOptionValue $sov, int $ladderId): bool
+    {
+        if ($sov->qm_map_id !== null)
+            return $this->qmMapBelongsToLadder((int) $sov->qm_map_id, $ladderId);
+
+        return (int) $sov->ladder_id === $ladderId;
+    }
+
+    private function qmMapBelongsToLadder(int $qmMapId, int $ladderId): bool
+    {
+        // The map pool decides which ladder a map belongs to.
+        return \App\Models\QmMap::where('qm_maps.id', '=', $qmMapId)
+            ->join('map_pools', 'map_pools.id', '=', 'qm_maps.map_pool_id')
+            ->where('map_pools.ladder_id', '=', $ladderId)
+            ->exists();
     }
 
     public function getChatBannedUsers(Request $request)
