@@ -329,7 +329,6 @@ class AdminController extends Controller
             $request->session()->flash('success', "Option has been updated.");
         }
 
-        $request->session()->flash('success', "No action applied");
         return redirect()->back();
     }
 
