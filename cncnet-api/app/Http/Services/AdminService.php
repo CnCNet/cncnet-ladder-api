@@ -11,6 +11,20 @@ class AdminService
     // Name doesn't seem quite right, but for now 'twill do
     private $ladderService;
 
+    /**
+     * QM rule columns the ladder setup forms may write directly.
+     * use_elo_map_picker and allowed_sides are handled separately;
+     * use_ranked_map_picker is deprecated and never written.
+     */
+    private const QM_RULE_FIELDS = [
+        'player_count', 'map_vetoes', 'max_difference', 'rating_per_second',
+        'max_points_difference', 'points_per_second', 'show_map_preview', 'replays',
+        'wol_k', 'upset_k', 'upset_k_loser_multiplier', 'fixed_points', 'no_negative_points',
+        'bail_time', 'bail_fps', 'tier2_rating', 'all_sides', 'reduce_map_repeats',
+        'point_filter_rank_threshold', 'ladder_rules_message', 'ladder_discord',
+        'match_ai_after_seconds', 'max_active_players',
+    ];
+
     public function __construct()
     {
         $this->ladderService = new LadderService();
@@ -40,33 +54,30 @@ class AdminService
             return redirect()->back();
         }
 
-        $ladderRule->player_count = $request->player_count;
-        $ladderRule->map_vetoes = $request->map_vetoes;
-        $ladderRule->max_difference = $request->max_difference;
-        $ladderRule->rating_per_second = $request->rating_per_second;
-        $ladderRule->max_points_difference = $request->max_points_difference;
-        $ladderRule->points_per_second = $request->points_per_second;
+        // Partial update: only fields present in the request are written, so each
+        // ladder setup tab can save its own subset without wiping the others.
+        foreach (self::QM_RULE_FIELDS as $field)
+        {
+            if ($request->has($field))
+            {
+                $ladderRule->{$field} = $request->input($field);
+            }
+        }
 
-        $ladderRule->show_map_preview = $request->show_map_preview;
-        $ladderRule->replays = $request->replays;
-        $ladderRule->wol_k = $request->wol_k;
-        $ladderRule->upset_k = $request->upset_k;
-        $ladderRule->upset_k_loser_multiplier = $request->upset_k_loser_multiplier;
-        $ladderRule->fixed_points = $request->fixed_points;
-        $ladderRule->no_negative_points = $request->no_negative_points;
-        $ladderRule->bail_time = $request->bail_time;
-        $ladderRule->bail_fps = $request->bail_fps;
-        $ladderRule->tier2_rating = $request->tier2_rating;
-        $ladderRule->all_sides = $request->all_sides;
-        $ladderRule->allowed_sides = implode(",", $request->allowed_sides);
-        $ladderRule->reduce_map_repeats = $request->reduce_map_repeats;
-        $ladderRule->point_filter_rank_threshold = $request->point_filter_rank_threshold;
-        $ladderRule->ladder_rules_message = $request->ladder_rules_message;
-        $ladderRule->ladder_discord = $request->ladder_discord;
-        $ladderRule->match_ai_after_seconds = $request->match_ai_after_seconds;
-        $ladderRule->max_active_players = $request->max_active_players;
-        $ladderRule->use_ranked_map_picker = $request->use_ranked_map_picker == "on" ? true : false;
-        $ladderRule->use_elo_map_picker = $request->use_elo_map_picker == "on" ? true : false;
+        // Forms that include this checkbox send a hidden "0" before it.
+        if ($request->has('use_elo_map_picker'))
+        {
+            $ladderRule->use_elo_map_picker = $request->boolean('use_elo_map_picker');
+        }
+
+        // Unchecked checkboxes are not submitted, so the marker says the list was on the form.
+        if ($request->has('allowed_sides_present'))
+        {
+            $ladderRule->allowed_sides = implode(',', (array) $request->input('allowed_sides', []));
+        }
+
+        // use_ranked_map_picker is deprecated and intentionally not touched here.
+
         $ladderRule->save();
 
         $request->session()->flash('success', 'Changes Saved');
