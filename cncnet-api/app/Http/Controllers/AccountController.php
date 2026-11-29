@@ -6,10 +6,16 @@ use App\Http\Services\LadderService;
 use App\Http\Services\PlayerService;
 use App\Models\EmailVerification;
 use App\Models\PlayerActiveHandle;
+use App\Models\User;
+use App\Rules\EmojiString;
 use Carbon\Carbon;
+use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Intervention\Image\Facades\Image;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -17,6 +23,28 @@ use App\Models\UserSettings;
 
 class AccountController extends Controller
 {
+    /** Tabs on /account/settings, in order. 'observer' is shown only to observers. */
+    public const ACCOUNT_SETTINGS_TABS = [
+        'profile' => 'Profile',
+        'social' => 'Social',
+        'quick-match' => 'Quick Match',
+        'observer' => 'Observer',
+    ];
+
+    /** Avatar upload limit, used by the validation rule and the text on the settings page. */
+    public const AVATAR_MAX_KB = 2000;
+
+    /** Checkbox settings on user_settings; each form sends a hidden 0 before its checkbox. */
+    private const BOOLEAN_SETTINGS = [
+        'is_anonymous',
+        'match_ai',
+        'disabledPointFilter',
+        'match_any_map',
+        'skip_score_screen',
+    ];
+
+    private const SOCIAL_FIELDS = ['twitch_profile', 'discord_profile', 'youtube_profile'];
+
     private $playerService;
     private $ladderService;
 
@@ -308,137 +336,126 @@ class AccountController extends Controller
     public function getUserSettings(Request $request)
     {
         $user = Auth::user();
-        return view(
-            "auth.account-settings",
-            [
-                "user" => $user,
-                "userSettings" => $user->userSettings,
-            ]
-        );
+
+        $tabs = self::ACCOUNT_SETTINGS_TABS;
+        if (!$user->isObserver())
+        {
+            unset($tabs['observer']);
+        }
+
+        // is_string guards against ?tab[]=x. Only a whitelisted key is ever rendered.
+        $requested = $request->query('tab');
+        $activeTab = is_string($requested) && array_key_exists($requested, $tabs) ? $requested : 'profile';
+
+        // Constructor defaults (match_ai = true, ...) when the user has no row yet. Not saved here.
+        $userSettings = $user->userSettings ?? new UserSettings();
+        $avatarMaxKb = self::AVATAR_MAX_KB;
+
+        return view('auth.account-settings', compact('user', 'userSettings', 'tabs', 'activeTab', 'avatarMaxKb'));
     }
 
+    /**
+     * Saves the account settings. Each settings tab posts its own form, so this is a partial update:
+     * only the fields present in the request are written. All checks run in one validate() call first,
+     * so nothing is written when any of them fails.
+     */
     public function updateUserSettings(Request $request)
     {
-        $this->validate($request, [
-            "avatar" => "nullable|image|mimes:jpg,jpeg,png,gif|max:2000",
-            "discord_profile" => "nullable|string",
-            "youtube_profile" => "nullable|string",
-            "twitch_profile" => "nullable|string"
-        ]);
-
-        # Check if urls
-        if (
-            filter_var($request->youtube_profile, FILTER_VALIDATE_URL) ||
-            filter_var($request->twitch_profile, FILTER_VALIDATE_URL) ||
-            filter_var($request->discord_profile, FILTER_VALIDATE_URL)
-        )
-        {
-            $request->session()->flash('error', "URL's are not allowed, enter usernames only");
-            return redirect()->back();
-        }
-
         $user = Auth::user();
 
-        # User Settings
-        $userSettings = $user->userSettings;
-        if ($userSettings === null)
+        $notUrl = function (string $attribute, $value, Closure $fail)
         {
-            $userSettings = new UserSettings();
+            if (filter_var($value, FILTER_VALIDATE_URL))
+            {
+                $fail("URL's are not allowed, enter usernames only");
+            }
+        };
+
+        $request->validate([
+            'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,gif', 'max:' . self::AVATAR_MAX_KB],
+            'twitch_profile' => ['nullable', 'string', 'max:255', $notUrl],
+            'youtube_profile' => ['nullable', 'string', 'max:255', $notUrl],
+            'discord_profile' => [
+                'nullable', 'string', 'max:255', $notUrl,
+                Rule::unique('users', 'discord_profile')->ignore($user->id),
+            ],
+            'user_emoji' => ['nullable', 'string', new EmojiString(3)],
+            'observer_mode' => ['nullable', 'string'],
+        ], [
+            'discord_profile.unique' => 'This discord profile is already being used by another user.',
+        ]);
+
+        DB::transaction(function () use ($request, $user)
+        {
+            $userSettings = $user->userSettings ?? new UserSettings();
             $userSettings->user_id = $user->id;
-        }
-        $userSettings->disabledPointFilter = $request->disabledPointFilter == "on" ? true : false;
-        $userSettings->do_not_match_yuri = $request->do_not_match_yuri == "on" ? true : false;
-        $userSettings->skip_score_screen = $request->skip_score_screen == "on" ? true : false;
-        $userSettings->match_any_map = $request->match_any_map == "on" ? true : false;
-        $userSettings->is_anonymous = $request->is_anonymous == "on" ? true : false;
-        $userSettings->match_ai = $request->matchAI == "on" ? true : false;
 
-        // Handle observer mode (radio/dropdown input)
-        $observerMode = $request->observer_mode;
-        $oldObserverMode = $userSettings->observer_mode;
-
-        if (in_array($observerMode, ['play', 'observe_only', 'play_and_observe'])) {
-            $userSettings->observer_mode = $observerMode;
-        } else {
-            $userSettings->observer_mode = null; // Default/fallback for invalid values
-        }
-
-        // Log if value changed
-        if ($oldObserverMode !== $userSettings->observer_mode) {
-            Log::info('Observer mode changed via web form', [
-                'user_id' => $user->id,
-                'old_value' => $oldObserverMode,
-                'new_value' => $userSettings->observer_mode
-            ]);
-        }
-
-        $userSettings->allow_observers = $request->allowObservers == "on" ? true : false;
-        $userSettings->save();
-
-        # Remove avatar?
-        if ($request->removeAvatar == "on")
-        {
-            $user->removeAvatar();
-        }
-
-        $newDiscordProfile = $request->discord_profile;
-
-        $userWithDiscordProfile = \App\Models\User::where('discord_profile', '=', $newDiscordProfile)->first();
-
-        // if a user already has this discord profile, and the user with the discord profile is not the current user, exit
-        if ($userWithDiscordProfile !== null && $user->id !== $userWithDiscordProfile->id)
-        {
-            // Check its not just an empty string
-            if (strlen($userWithDiscordProfile->discord_profile) > 0)
+            foreach (self::BOOLEAN_SETTINGS as $field)
             {
-                $request->session()->flash('error', "This discord profile is already being used by another user.");
-                return redirect()->back();
-            }
-        }
-
-        # Social profiles
-        $user->discord_profile = $newDiscordProfile;
-        $user->youtube_profile = $request->youtube_profile;
-        $user->twitch_profile = $request->twitch_profile;
-
-        # User emoji
-        if ($request->user_emoji)
-        {
-            $user->emoji = json_encode($request->user_emoji);
-        }
-
-        if ($request->remove_emoji)
-        {
-            $user->emoji = null;
-        }
-
-        # User Avatar
-        if ($request->hasFile("avatar"))
-        {
-            $file = $request->file("avatar");
-            Storage::createDirectory("avatars/{$user->id}/", [
-                "visibility" => "public"
-            ]);
-            if ($file->getClientOriginalExtension() == "gif")
-            {
-                $hash = md5($file->__toString());
-                $path = "avatars/{$user->id}/{$hash}.gif";
-                copy($file->getRealPath(), $path);
-            }
-            else
-            {
-                $avatar = Image::make($request->file('avatar')->getRealPath())->resize(300, 300)->encode("png");
-                $hash = md5($avatar->__toString());
-                $path = "avatars/{$user->id}/{$hash}.png";
-                Storage::put($path, $avatar);
+                if ($request->has($field))
+                {
+                    $userSettings->{$field} = $request->boolean($field);
+                }
             }
 
-            $user->avatar_path = $path;
-        }
+            $userSettings->applyObserverMode($user, $request->input('observer_mode'), 'web');
+            $userSettings->save();
 
-        $user->save();
+            foreach (self::SOCIAL_FIELDS as $field)
+            {
+                if ($request->has($field))
+                {
+                    $user->{$field} = $request->input($field);
+                }
+            }
+
+            if ($user->getIsAllowedToUploadAvatarOrEmoji())
+            {
+                if ($request->boolean('removeAvatar'))
+                {
+                    $user->removeAvatar();
+                }
+
+                if ($request->filled('user_emoji'))
+                {
+                    $user->emoji = json_encode($request->input('user_emoji'));
+                }
+
+                if ($request->boolean('remove_emoji'))
+                {
+                    $user->emoji = null;
+                }
+
+                if ($request->hasFile('avatar'))
+                {
+                    $user->avatar_path = $this->storeAvatar($user, $request->file('avatar'));
+                }
+            }
+
+            $user->save();
+        });
 
         $request->session()->flash("success", 'User settings updated!');
         return redirect()->back();
+    }
+
+    /**
+     * Stores an avatar on the default disk under avatars/{userId}/ and returns its path.
+     * GIFs are kept as uploaded (animation preserved); other images are resized to a 300x300 PNG.
+     */
+    private function storeAvatar(User $user, UploadedFile $file): string
+    {
+        if (strtolower($file->getClientOriginalExtension()) === 'gif')
+        {
+            $contents = $file->get();
+            $path = "avatars/{$user->id}/" . md5($contents) . '.gif';
+            Storage::put($path, $contents, 'public');
+            return $path;
+        }
+
+        $avatar = Image::make($file->getRealPath())->resize(300, 300)->encode('png');
+        $path = "avatars/{$user->id}/" . md5($avatar->__toString()) . '.png';
+        Storage::put($path, $avatar);
+        return $path;
     }
 }
