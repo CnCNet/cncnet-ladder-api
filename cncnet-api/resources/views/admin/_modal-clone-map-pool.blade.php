@@ -11,8 +11,8 @@
                     <input type="hidden" name="ladder_id" value="{{ $ladder->id }}" />
                     <input type="hidden" name="map_pool_id" value="" id="cloneMapPoolId">
                     <div class="form-group">
-                        <label for="map_pool_name"> Map Pool</label>
-                        <input type="text" id="map_pool_name" name="name" value="" class="form-control border" />
+                        <label for="clone_map_pool_name"> Map Pool</label>
+                        <input type="text" id="clone_map_pool_name" name="name" value="" class="form-control border" />
                         <button type="submit" class="btn btn-primary mt-2">Create</button>
                     </div>
                 </form>
