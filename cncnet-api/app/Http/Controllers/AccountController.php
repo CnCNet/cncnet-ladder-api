@@ -23,6 +23,14 @@ use App\Models\UserSettings;
 
 class AccountController extends Controller
 {
+    /** Tabs on /account/settings, in order. 'observer' is shown only to observers. */
+    public const ACCOUNT_SETTINGS_TABS = [
+        'profile' => 'Profile',
+        'social' => 'Social',
+        'quick-match' => 'Quick Match',
+        'observer' => 'Observer',
+    ];
+
     /** Avatar upload limit, used by the validation rule and the text on the settings page. */
     public const AVATAR_MAX_KB = 2000;
 
@@ -328,13 +336,22 @@ class AccountController extends Controller
     public function getUserSettings(Request $request)
     {
         $user = Auth::user();
-        return view(
-            "auth.account-settings",
-            [
-                "user" => $user,
-                "userSettings" => $user->userSettings,
-            ]
-        );
+
+        $tabs = self::ACCOUNT_SETTINGS_TABS;
+        if (!$user->isObserver())
+        {
+            unset($tabs['observer']);
+        }
+
+        // is_string guards against ?tab[]=x. Only a whitelisted key is ever rendered.
+        $requested = $request->query('tab');
+        $activeTab = is_string($requested) && array_key_exists($requested, $tabs) ? $requested : 'profile';
+
+        // Constructor defaults (match_ai = true, ...) when the user has no row yet. Not saved here.
+        $userSettings = $user->userSettings ?? new UserSettings();
+        $avatarMaxKb = self::AVATAR_MAX_KB;
+
+        return view('auth.account-settings', compact('user', 'userSettings', 'tabs', 'activeTab', 'avatarMaxKb'));
     }
 
     /**
