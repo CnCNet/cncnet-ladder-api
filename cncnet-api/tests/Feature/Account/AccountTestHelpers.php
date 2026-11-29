@@ -19,7 +19,8 @@ trait AccountTestHelpers
             $user->{$key} = $value;
         $user->save();
 
-        return $user;
+        // Reload so DB defaults (e.g. avatar_upload_allowed = 1) are on the model, as for a real request.
+        return $user->fresh();
     }
 
     private function makeSettings(User $user, array $attributes = []): UserSettings
