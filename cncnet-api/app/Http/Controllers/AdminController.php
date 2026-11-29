@@ -35,6 +35,20 @@ use Spatie\Activitylog\Models\Activity;
 class AdminController extends Controller
 {
     /**
+     * Tabs on the ladder setup page, keyed by their ?tab= value, in display order.
+     */
+    public const LADDER_SETUP_TABS = [
+        'general'     => 'General',
+        'staff'       => 'Staff',
+        'factions'    => 'Factions',
+        'maps'        => 'Maps',
+        'matchmaking' => 'Matchmaking',
+        'scoring'     => 'Scoring',
+        'game-client' => 'Game & Client',
+        'danger'      => 'Danger zone',
+    ];
+
+    /**
      * Show audit log events with filtering.
      */
     public function getAuditLog(Request $request)
@@ -176,6 +190,19 @@ class AdminController extends Controller
         $spawnOptions = \App\Models\SpawnOption::all();
         $ladderTypes = \App\Models\Ladder::LADDER_TYPES;
 
+        // Only a whitelisted key is ever rendered; anything else falls back to General.
+        $tabs = self::LADDER_SETUP_TABS;
+        $requestedTab = $request->query('tab');
+        $activeTab = is_string($requestedTab) && array_key_exists($requestedTab, $tabs) ? $requestedTab : 'general';
+
+        $admins = $ladder->admins()->with('user')->get();
+        $moderators = $ladder->moderators()->where('admin', '=', false)->with('user')->get();
+        $testers = $ladder->testers()->where('admin', '=', false)->where('moderator', '=', false)->with('user')->get();
+        $sides = $ladder->sides()->orderBy('local_id', 'ASC')->get();
+        $nextSideIndex = ($sides->max('local_id') ?? -1) + 1;
+        $spawnOptionValues = $ladder->spawnOptionValues()->with(['spawnOption.name', 'value'])->get();
+        $alerts = $ladder->alerts;
+
         return view("admin.ladder-setup", compact(
             'ladders',
             'ladder',
@@ -186,7 +213,16 @@ class AdminController extends Controller
             'maps',
             'user',
             'spawnOptions',
-            'ladderTypes'
+            'ladderTypes',
+            'tabs',
+            'activeTab',
+            'admins',
+            'moderators',
+            'testers',
+            'sides',
+            'nextSideIndex',
+            'spawnOptionValues',
+            'alerts'
         ));
     }
 
