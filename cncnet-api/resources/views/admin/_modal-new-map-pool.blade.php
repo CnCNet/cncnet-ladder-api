@@ -8,10 +8,11 @@
             <div class="modal-body">
                 <form method="POST" action="mappool/new">
                     <input type="hidden" name="_token" value="{{ csrf_token() }}" />
-                    <input type="hidden" name="id" value="new" <input type="hidden" name="ladder_id" value="{{ $ladder->id }}" />
+                    <input type="hidden" name="id" value="new" />
+                    <input type="hidden" name="ladder_id" value="{{ $ladder->id }}" />
                     <div class="form-group">
-                        <label for="map_pool_name"> Map Pool</label>
-                        <input type="text" id="map_pool_name" name="name" value="" class="form-control border" />
+                        <label for="new_map_pool_name"> Map Pool</label>
+                        <input type="text" id="new_map_pool_name" name="name" value="" class="form-control border" />
                         <button type="submit" name="submit" value="new" class="btn btn-primary mt-2">Create</button>
                     </div>
                 </form>

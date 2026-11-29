@@ -4,3 +4,41 @@
     margin-top: 2rem;
     padding-bottom: 2rem;
 }
+
+.ladder-setup
+{
+    .ladder-setup-tabs
+    {
+        // Scroll horizontally on narrow screens instead of overflowing the page.
+        overflow-y: hidden;
+        scrollbar-width: thin;
+    }
+
+    .ladder-setup-card-title
+    {
+        color: #fff;
+        margin-bottom: 1rem;
+    }
+
+    .ladder-setup-help
+    {
+        font-size: 16px;
+        cursor: help;
+        color: #999;
+        vertical-align: middle;
+    }
+
+    .ladder-setup-checklist
+    {
+        max-height: 250px;
+        overflow: auto;
+        background: #000;
+        padding: 0.5rem 0.75rem;
+    }
+
+    .tab-pane > .row > [class*="col-"] > .player-box.player-card:first-child,
+    .tab-pane > .player-box.player-card
+    {
+        margin-top: 0;
+    }
+}
