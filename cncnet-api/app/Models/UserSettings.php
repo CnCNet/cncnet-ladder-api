@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Log;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -14,6 +15,12 @@ class UserSettings extends Model
     const OBSERVER_MODE_PLAY = 'play';
     const OBSERVER_MODE_OBSERVE_ONLY = 'observe_only';
     const OBSERVER_MODE_PLAY_AND_OBSERVE = 'play_and_observe';
+
+    public const OBSERVER_MODES = [
+        self::OBSERVER_MODE_PLAY,
+        self::OBSERVER_MODE_PLAY_AND_OBSERVE,
+        self::OBSERVER_MODE_OBSERVE_ONLY,
+    ];
 
     protected static $recordEvents = ['updated'];
 
@@ -33,7 +40,6 @@ class UserSettings extends Model
         'is_anonymous',
         'match_ai',
         'observer_mode',
-        'allow_observers',
     ];
 
     public function __construct()
@@ -90,5 +96,43 @@ class UserSettings extends Model
             self::OBSERVER_MODE_OBSERVE_ONLY,
             self::OBSERVER_MODE_PLAY_AND_OBSERVE
         ]);
+    }
+
+    /**
+     * Sets observer_mode from a requested value (does not save). Shared by the web form and the client API.
+     *
+     * - Not an observer (never was, or lost the role): forced to null, whatever was sent.
+     * - Observer + valid mode: stored.
+     * - Observer + absent/invalid value: unchanged.
+     * Changes are logged with the source ('web' or 'api').
+     */
+    public function applyObserverMode(User $user, ?string $requested, string $source): void
+    {
+        $old = $this->observer_mode;
+
+        if (!$user->isObserver())
+        {
+            $new = null;
+        }
+        elseif ($requested !== null && in_array($requested, self::OBSERVER_MODES, true))
+        {
+            $new = $requested;
+        }
+        else
+        {
+            return;
+        }
+
+        if ($old !== $new)
+        {
+            Log::info('Observer mode changed', [
+                'user_id' => $user->id,
+                'old_value' => $old,
+                'new_value' => $new,
+                'source' => $source,
+            ]);
+        }
+
+        $this->observer_mode = $new;
     }
 }

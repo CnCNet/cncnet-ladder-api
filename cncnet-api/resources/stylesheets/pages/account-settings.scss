@@ -1,0 +1,51 @@
+// /account/settings
+.account-settings
+{
+    .account-settings-tabs
+    {
+        // Scroll horizontally on narrow screens instead of overflowing the page.
+        overflow-y: hidden;
+        scrollbar-width: thin;
+    }
+
+    .account-settings-card-title
+    {
+        color: #fff;
+        margin-bottom: 1rem;
+    }
+
+    .tab-pane .player-box.player-card
+    {
+        margin-top: 0;
+        margin-bottom: 0;
+    }
+
+    .emoji-container
+    {
+        font-size: 2.3rem;
+        min-height: 1.2em;
+    }
+
+    // Emoji modal (rendered inside .account-settings, outside the tab panes)
+    .emoji-preview
+    {
+        background: #000;
+        border-radius: 4px;
+        min-height: 1.4em;
+        padding: 0 0.25rem;
+
+        .emoji-item
+        {
+            cursor: pointer;
+        }
+    }
+
+    .account-settings-emoji-picker
+    {
+        display: block;
+        margin: auto;
+        width: 100%;
+        --background: transparent;
+        --border-color: transparent;
+    }
+}

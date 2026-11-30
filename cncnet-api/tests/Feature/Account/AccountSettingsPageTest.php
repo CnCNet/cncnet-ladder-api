@@ -1,0 +1,239 @@
+<?php
+
+namespace Tests\Feature\Account;
+
+use App\Models\User;
+use DOMDocument;
+use DOMXPath;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * GET /account/settings — tabbed account settings page.
+ */
+class AccountSettingsPageTest extends TestCase
+{
+    use RefreshDatabase;
+    use AccountTestHelpers;
+
+    private const URL = '/account/settings';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+    }
+
+    private function assertTabActive(string $html, string $key): void
+    {
+        $this->assertMatchesRegularExpression(
+            '/<button class="nav-link text-nowrap active"\s+id="tab-' . preg_quote($key, '/') . '-btn"/',
+            $html,
+            "Tab button {$key} is not active"
+        );
+        $this->assertMatchesRegularExpression(
+            '/<button class="nav-link text-nowrap active"\s+id="tab-' . preg_quote($key, '/') . '-btn"[^>]*aria-selected="true"/s',
+            $html
+        );
+        $this->assertMatchesRegularExpression(
+            '/<div class="tab-pane fade show active" id="tab-' . preg_quote($key, '/') . '"/',
+            $html,
+            "Tab pane {$key} is not active"
+        );
+    }
+
+    private function assertChecked(string $html, string $id, bool $checked): void
+    {
+        preg_match('/<input[^>]*id="' . preg_quote($id, '/') . '"[^>]*>/s', $html, $m);
+        $this->assertNotEmpty($m, "Input {$id} not found");
+        $this->assertSame($checked, str_contains($m[0], 'checked'), "Input {$id} checked state");
+    }
+
+    // FR-001
+    public function test_non_observer_sees_three_tabs_in_order(): void
+    {
+        $user = $this->makeUser('Normal', User::User);
+        $this->makeSettings($user);
+
+        $html = $this->actingAs($user)->get(self::URL)->assertOk()->getContent();
+
+        preg_match_all('/id="tab-([a-z-]+)-btn"/', $html, $m);
+        $this->assertSame(['profile', 'social', 'quick-match'], $m[1]);
+
+        foreach (['profile', 'social', 'quick-match'] as $key)
+            $this->assertStringContainsString('id="tab-' . $key . '"', $html);
+
+        $this->assertStringNotContainsString('id="tab-observer"', $html);
+        $this->assertStringNotContainsString('name="observer_mode"', $html);
+    }
+
+    // FR-001, FR-019
+    public function test_observer_sees_observer_tab_last(): void
+    {
+        $user = $this->makeUser('Obs', User::Observer);
+        $this->makeSettings($user, ['observer_mode' => null]);
+
+        $html = $this->actingAs($user)->get(self::URL)->assertOk()->getContent();
+
+        preg_match_all('/id="tab-([a-z-]+)-btn"/', $html, $m);
+        $this->assertSame(['profile', 'social', 'quick-match', 'observer'], $m[1]);
+
+        // Play Only checked when observer_mode is null
+        $this->assertChecked($html, 'settings_observer_mode_play', true);
+        $this->assertChecked($html, 'settings_observer_mode_observe_only', false);
+    }
+
+    // FR-002
+    public function test_tab_query_renders_that_tab_active(): void
+    {
+        $user = $this->makeUser('Tab');
+        $this->makeSettings($user);
+
+        $html = $this->actingAs($user)->get(self::URL . '?tab=quick-match')->assertOk()->getContent();
+
+        $this->assertTabActive($html, 'quick-match');
+        $this->assertStringNotContainsString('class="tab-pane fade show active" id="tab-profile"', $html);
+    }
+
+    // FR-003
+    public function test_invalid_tab_falls_back_to_profile_without_echo(): void
+    {
+        $user = $this->makeUser('Bad');
+        $this->makeSettings($user);
+
+        foreach (['', '?tab=bogus', '?tab=%3Cscript%3Ealert(1)%3C/script%3E', '?tab[]=x'] as $query)
+        {
+            $html = $this->actingAs($user)->get(self::URL . $query)->assertOk()->getContent();
+
+            $this->assertTabActive($html, 'profile');
+            $this->assertStringNotContainsString('bogus', $html);
+            $this->assertStringNotContainsString('<script>alert(1)', $html);
+        }
+    }
+
+    // FR-003: a non-observer cannot open the Observer tab
+    public function test_non_observer_observer_tab_falls_back_to_profile(): void
+    {
+        $user = $this->makeUser('NoObs', User::User);
+        $this->makeSettings($user);
+
+        $html = $this->actingAs($user)->get(self::URL . '?tab=observer')->assertOk()->getContent();
+
+        $this->assertTabActive($html, 'profile');
+        $this->assertStringNotContainsString('id="tab-observer"', $html);
+    }
+
+    // FR-012
+    public function test_upload_not_allowed_shows_message_and_no_picker(): void
+    {
+        $user = $this->makeUser('NoUpload', null, ['avatar_upload_allowed' => false]);
+        $this->makeSettings($user);
+
+        $html = $this->actingAs($user)->get(self::URL)->assertOk()->getContent();
+
+        $this->assertStringContainsString('Avatar and emoji uploads are disabled for this account.', $html);
+        $this->assertStringNotContainsString('emoji-picker-element', $html);
+        $this->assertStringNotContainsString('name="avatar"', $html);
+        $this->assertStringNotContainsString('id="emojiModal"', $html);
+    }
+
+    // FR-009, FR-011, FR-012: uploads allowed
+    public function test_upload_allowed_shows_avatar_and_emoji_picker(): void
+    {
+        $user = $this->makeUser('Upload');
+        $this->makeSettings($user);
+
+        $html = $this->actingAs($user)->get(self::URL)->assertOk()->getContent();
+
+        $this->assertStringContainsString('emoji-picker-element@1.29.1', $html);
+        $this->assertStringContainsString('name="avatar"', $html);
+        $this->assertStringContainsString('form="profileSettingsForm"', $html);
+        // No avatar yet: no "Remove avatar"
+        $this->assertStringNotContainsString('name="removeAvatar"', $html);
+    }
+
+    // FR-027
+    public function test_user_without_settings_row_gets_defaults(): void
+    {
+        $user = $this->makeUser('NoRow');
+
+        $html = $this->actingAs($user)->get(self::URL . '?tab=quick-match')->assertOk()->getContent();
+
+        $this->assertChecked($html, 'settings_match_ai', true);
+        $this->assertChecked($html, 'settings_disabled_point_filter', false);
+        $this->assertChecked($html, 'settings_match_any_map', false);
+        $this->assertChecked($html, 'settings_skip_score_screen', false);
+        $this->assertChecked($html, 'settings_is_anonymous', false);
+        $this->assertNull($this->settingsOf($user));
+    }
+
+    // FR-010
+    public function test_page_shows_avatar_limit_from_constant(): void
+    {
+        $user = $this->makeUser('Limit');
+        $this->makeSettings($user);
+
+        $this->actingAs($user)->get(self::URL)->assertOk()->assertSee('Max file size: 2 MB');
+    }
+
+    // FR-018
+    public function test_ai_bot_text_names_league(): void
+    {
+        $user = $this->makeUser('League');
+        $this->makeSettings($user);
+
+        $this->actingAs($user)->get(self::URL)->assertOk()
+            ->assertSee(\App\Helpers\LeagueHelper::getLeagueNameByTier(2));
+    }
+
+    // FR-021: every checkbox has a hidden 0 before it
+    public function test_checkboxes_have_hidden_zero_inputs(): void
+    {
+        $user = $this->makeUser('Hidden', null, ['avatar_path' => 'avatars/1/x.png']);
+        $this->makeSettings($user);
+
+        $html = $this->actingAs($user)->get(self::URL)->assertOk()->getContent();
+
+        foreach (['is_anonymous', 'match_ai', 'disabledPointFilter', 'match_any_map', 'skip_score_screen', 'removeAvatar', 'remove_emoji'] as $name)
+        {
+            $this->assertMatchesRegularExpression(
+                '/<input type="hidden" name="' . $name . '" value="0">\s*<input[^>]*type="checkbox"[^>]*name="' . $name . '" value="1"/s',
+                $html,
+                "Checkbox {$name} lacks its hidden 0 input"
+            );
+        }
+    }
+
+    // NFR-002: no duplicate ids; every label[for] resolves
+    public function test_no_duplicate_ids_and_labels_resolve(): void
+    {
+        $user = $this->makeUser('Ids', User::Observer, ['avatar_path' => 'avatars/1/x.png', 'emoji' => json_encode('🔥')]);
+        $this->makeSettings($user);
+
+        $html = $this->actingAs($user)->get(self::URL)->assertOk()->getContent();
+
+        $doc = new DOMDocument();
+        libxml_use_internal_errors(true);
+        $doc->loadHTML('<?xml encoding="utf-8"?>' . $html);
+        libxml_clear_errors();
+        $xpath = new DOMXPath($doc);
+
+        $section = $xpath->query('//section[contains(@class, "account-settings")]')->item(0);
+        $this->assertNotNull($section);
+
+        $ids = [];
+        foreach ($xpath->query('.//*[@id]', $section) as $el)
+            $ids[] = $el->getAttribute('id');
+        $this->assertSame([], array_keys(array_filter(array_count_values($ids), fn ($n) => $n > 1)), 'Duplicate ids');
+
+        foreach ($xpath->query('.//label[@for]', $section) as $label)
+            $this->assertContains($label->getAttribute('for'), $ids, 'Broken label[for]');
+    }
+
+    // NFR-001: route middleware unchanged
+    public function test_guest_is_redirected_to_login(): void
+    {
+        $this->get(self::URL)->assertRedirect();
+        $this->assertGuest();
+    }
+}

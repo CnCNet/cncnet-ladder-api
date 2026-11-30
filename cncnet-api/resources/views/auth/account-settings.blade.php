@@ -5,7 +5,7 @@
 <x-hero-with-video video="{{ \App\Models\URLHelper::getVideoUrlbyAbbrev('ra2') }}">
     <x-slot name="title">Ladder Account Settings</x-slot>
     <x-slot name="description">
-        Global ladder account settings, manage point filters, ladder avatars.
+        Profile, social links, Quick Match and observer preferences.
     </x-slot>
 
 
@@ -70,7 +70,7 @@
 @endsection
 
 @section('content')
-<section class="">
+<section class="account-settings">
     <div class="container">
 
         <div class="row">
@@ -79,269 +79,87 @@
             </div>
         </div>
 
-        <div class="mb-5">
+        <div class="mb-4">
             @include('auth.account-settings-nav')
         </div>
 
-        <div class="row">
-            <div class="col-md-12">
-                <form method="POST" action="/account/settings" enctype="multipart/form-data">
-                    {{ csrf_field() }}
-
-                    <div class="form-group mb-5">
-                        <h3>Ladder Anonymity</h3>
-                        <p>
-                            Keeps ladder usernames anonymous. This will hide certain features or stats from your
-                            profiles.
-                        </p>
-                        <input id="is_anonymous" type="checkbox" name="is_anonymous" @if ($userSettings->is_anonymous) checked @endif />
-                        <label for="is_anonymous">Enable Anonymity</label>
-                    </div>
-
-                    @if ($user->getIsAllowedToUploadAvatarOrEmoji() == false)
-                    <h4>Ladder Avatar Disabled</h4>
-                    @else
-                    <div class="form-group mb-5">
-                        <h3>Ladder Avatar</h3>
-                        <p>
-                            <strong>Recommended dimensions are 300x300. Max file size: 1mb.<br /> File types
-                                allowed: jpg, png, gif </strong>
-                        </p>
-                        <p>
-                            Avatars that are not deemed suitable by CnCNet will be removed without warning.
-                            <br />
-                            Inappropriate images and advertising is not allowed.
-                        </p>
-
-                        <div>
-                            @include('components.avatar', ['avatar' => $user->getUserAvatar()])
-                        </div>
-
-                        <label for="avatar">Upload an avatar</label>
-                        <input type="file" id="avatar" name="avatar">
-
-                        @if ($user->getUserAvatar())
-                        <br />
-                        <label>
-                            <input id="removeAvatar" type="checkbox" name="removeAvatar" />
-                            Remove avatar?
-                        </label>
-                        @endif
-                    </div>
-                    @endif
-
-                    <h3>Pick an emoji</h3>
-                    <p>Emojis will show up alongside your username on the ladder.</p>
-                    @if ($user->getIsAllowedToUploadAvatarOrEmoji())
-                    <script type="module" src="https://cdn.jsdelivr.net/npm/emoji-picker-element@^1/index.js"></script>
-                    <input type="hidden" name="user_emoji" id="emojiInput" />
-
-                    <div>
-                        <strong>Current emojis</strong>
-                    </div>
-
-                    <div class="emoji-container" style="font-size:2.3rem;">
-                        {{ $user->getEmoji() }}
-                    </div>
-
-                    <label>
-                        <input type="checkbox" name="remove_emoji" />
-                        Remove emoji
-                    </label>
-
-                    <br />
-
-                    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#emojiModal">
-                        Change Emoji
+        <ul class="nav nav-tabs account-settings-tabs flex-nowrap overflow-auto" id="accountSettingsTabs" role="tablist">
+            @foreach ($tabs as $key => $label)
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link text-nowrap {{ $activeTab === $key ? 'active' : '' }}"
+                        id="tab-{{ $key }}-btn" data-bs-toggle="tab" data-bs-target="#tab-{{ $key }}"
+                        data-tab-key="{{ $key }}" type="button" role="tab"
+                        aria-controls="tab-{{ $key }}" aria-selected="{{ $activeTab === $key ? 'true' : 'false' }}">
+                        {{ $label }}
                     </button>
+                </li>
+            @endforeach
+        </ul>
 
-                    <div class="modal" tabindex="-1" id="emojiModal">
-                        <div class="modal-dialog">
-                            <div class="modal-content">
-                                <div class="modal-header">
-                                    <h5 class="modal-title">Pick your emoji</h5>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                </div>
-                                <div class="modal-body">
-
-                                    <small>Note: Click an emoji to remove</small>
-
-                                    <div id="emojiPreview" class="emoji-container" style="font-size:2.3rem; background:#000; border-radius:4px;">
-                                    </div>
-
-                                    <emoji-picker id="emojiPicker"
-                                        style="margin: auto; width: 100%; --background: transparent; --border-color: transparent;"></emoji-picker>
-                                </div>
-                                <div class="modal-footer">
-                                    <button type="submit" class="btn btn-primary">Save</button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <script>
-                        document.addEventListener('DOMContentLoaded', function() {
-                            const emojiPicker = document.getElementById('emojiPicker');
-                            const emojiInput = document.getElementById('emojiInput');
-                            const emojiPreview = document.getElementById('emojiPreview');
-                            let selectedEmojis = [];
-
-                            emojiPicker.addEventListener('emoji-click', event => {
-                                if (selectedEmojis.length < 3) {
-                                    selectedEmojis.push(event.detail.unicode);
-                                    updateEmojiPreview();
-                                } else {
-                                    alert('You can select up to 3 emojis. Click to remove one if you want to change any.');
-                                }
-                            });
-
-                            function updateEmojiPreview() {
-                                emojiPreview.innerHTML = '';
-                                selectedEmojis.forEach((emoji, index) => {
-                                    const emojiSpan = document.createElement('span');
-                                    emojiSpan.classList.add('emoji-item');
-                                    emojiSpan.textContent = emoji;
-                                    emojiSpan.addEventListener('click', () => {
-                                        selectedEmojis.splice(index, 1);
-                                        updateEmojiPreview();
-                                    });
-                                    emojiPreview.appendChild(emojiSpan);
-                                });
-                                emojiInput.value = selectedEmojis.join('');
-                            }
-                        });
-                    </script>
-                    @else
-                    <span id="emojiPreview" class="emoji-container" style="font-size:2.3rem">💩 </span>
-                    You are not allowed to upload emojis.
-                    @endif
-
-
-                    @if ($user->isObserver())
-                    <div class="form-group mt-5 mb-5">
-                        <h3>Observer Mode (Invite only)</h3>
-                        <strong>Strictly for streaming games only</strong>
-                        <p>
-                            Watch any match on any ladder. **MUST** be streaming on Twitch while observing.
-                        </p>
-                        <div>
-                            <label>
-                                <input type="radio" name="observer_mode" value="play"
-                                    @if ($userSettings->observer_mode === 'play' || !$userSettings->observer_mode) checked @endif />
-                                <strong>Play Only</strong> - Join matches as player only
-                            </label>
-                        </div>
-                        <div class="mt-2">
-                            <label>
-                                <input type="radio" name="observer_mode" value="play_and_observe"
-                                    @if ($userSettings->observer_mode === 'play_and_observe') checked @endif />
-                                <strong>Play & Observe</strong> - Join as player if selected, otherwise observe if excluded
-                            </label>
-                        </div>
-                        <div class="mt-2">
-                            <label>
-                                <input type="radio" name="observer_mode" value="observe_only"
-                                    @if ($userSettings->observer_mode === 'observe_only') checked @endif />
-                                <strong>Observe Only</strong> - Always observe, never play
-                            </label>
-                        </div>
-                    </div>
-                    @endif
-
-                    <div class="form-group">
-                        <h3>Match Ladder AI Bot?</h3>
-                        <p>
-                            This preference is only for the {{ \App\Helpers\LeagueHelper::getLeagueNameByTier(2) }}.
-                            If no matches are found after some time you are matched against an AI.
-                        </p>
-                        <p>
-                            <label>
-                                <input id="matchAI" type="checkbox" name="matchAI" @if ($userSettings->match_ai) checked @endif />
-                                Enable Matches against AI
-                            </label>
-                        </p><br />
-                    </div>
-
-                    <div class="form-group mt-5 mb-5">
-                        <div class="checkbox">
-                            @if (isset($userSettings))
-                            <h3>Ladder Point Filter</h3>
-                            <p>
-                                <strong class="highlight">Advanced Players Only! Disabling this as a new player
-                                    is strongly
-                                    discouraged.
-                                </strong>
-                            </p>
-                            <p>
-                                Disabling the Point Filter will match you against any player on the ladder
-                                regardless of your rank. <br />
-                                Opponents will also need it disabled.
-                            </p>
-                            <p>
-                                <label>
-                                    <input id="disablePointFilter" type="checkbox" name="disabledPointFilter"
-                                        @if ($userSettings->disabledPointFilter) checked @endif />
-                                    Disable Point Filter &amp; Match with anyone
-                                </label>
-                            </p>
-                            <p>
-                                <label>
-                                    <input id="match_any_map" type="checkbox" name="match_any_map"
-                                        @if ($userSettings->match_any_map) checked @endif />
-                                    Allow matching on any map regardless of your rank. Is used when both matched
-                                    players have this option
-                                    selected.
-                                    (Affects ladders which use map divisions like RA2.)
-                                </label>
-                            </p>
-                            @endif
-                        </div>
-                    </div>
-
-
-                    <div class="form-group mt-5 mb-5">
-                        <h3>Skip Score Screen</h3>
-                        <label>
-                            <input id="skip_score_screen" type="checkbox" name="skip_score_screen"
-                                @if ($userSettings->skip_score_screen) checked @endif />
-                            Skip the score screen after a match ends
-                        </label>
-                    </div>
-
-                    <div class="form-group mt-5">
-                        <h3>Social profiles</h3>
-                        <p>
-                            These will be shown on all your ladder profiles. <strong class="highlight">Do not enter
-                                URLs to your social
-                                profiles</strong>.
-                        </p>
-                    </div>
-
-                    <div class="form-group
-                            mt-2">
-                        <label for="twitch">Twitch username <strong>E.g. myTwitchUsername</strong></label>
-                        <input id="twitch" type="text" class="form-control" name="twitch_profile" value="{{ $user->twitch_profile }}"
-                            placeholder="Enter your Twitch username only" style="max-width:300px;" />
-                    </div>
-
-                    <div class="form-group mt-2">
-                        <label for="discord">Discord username</label>
-                        <input id="discord" type="text" class="form-control" name="discord_profile" value="{{ $user->discord_profile }}"
-                            placeholder="Enter your Discord username only" style="max-width:300px;" />
-                    </div>
-
-                    <div class="form-group mt-2">
-                        <label for="youtube">YouTube channel name <strong>E.g. myYouTubeChannel</strong></label>
-                        <input id="youtube" type="text" class="form-control" name="youtube_profile" value="{{ $user->youtube_profile }}"
-                            placeholder="Enter your YouTube username only" style="max-width:300px;" />
-                    </div>
-
-                    <div class="form-group mt-2 mb-2">
-                        <button type="submit" class="btn btn-primary">Save</button>
-                    </div>
-                </form>
-            </div>
+        <div class="tab-content pt-4 pb-5">
+            @foreach ($tabs as $key => $label)
+                <div class="tab-pane fade {{ $activeTab === $key ? 'show active' : '' }}" id="tab-{{ $key }}"
+                    role="tabpanel" aria-labelledby="tab-{{ $key }}-btn" tabindex="0">
+                    @include('auth.account-settings._' . $key)
+                </div>
+            @endforeach
         </div>
+
+        @if ($user->getIsAllowedToUploadAvatarOrEmoji())
+            @include('auth.account-settings._emoji-modal')
+        @endif
     </div>
 </section>
+@endsection
+
+@section('js')
+    @if ($user->getIsAllowedToUploadAvatarOrEmoji())
+        <script type="module" src="https://cdn.jsdelivr.net/npm/emoji-picker-element@1.29.1/index.js"></script>
+    @endif
+    <script type="text/javascript">
+        // Keep ?tab= in sync with the active tab so redirect()->back() (via Referer) returns here.
+        (function() {
+            document.querySelectorAll('#accountSettingsTabs [data-bs-toggle="tab"]').forEach(function(btn) {
+                btn.addEventListener('shown.bs.tab', function() {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('tab', btn.dataset.tabKey);
+                    history.replaceState(null, '', url);
+                });
+            });
+        })();
+
+        // Emoji picker: up to 3 emojis, written to the Profile form's hidden user_emoji input.
+        (function() {
+            const emojiPicker = document.getElementById('emojiPicker');
+            if (!emojiPicker) return;
+
+            const emojiInput = document.getElementById('emojiInput');
+            const emojiPreview = document.getElementById('emojiPreview');
+            let selectedEmojis = [];
+
+            emojiPicker.addEventListener('emoji-click', function(event) {
+                if (selectedEmojis.length < 3) {
+                    selectedEmojis.push(event.detail.unicode);
+                    updateEmojiPreview();
+                } else {
+                    alert('You can select up to 3 emojis. Click to remove one if you want to change any.');
+                }
+            });
+
+            function updateEmojiPreview() {
+                emojiPreview.innerHTML = '';
+                selectedEmojis.forEach(function(emoji, index) {
+                    const emojiSpan = document.createElement('span');
+                    emojiSpan.classList.add('emoji-item');
+                    emojiSpan.textContent = emoji;
+                    emojiSpan.addEventListener('click', function() {
+                        selectedEmojis.splice(index, 1);
+                        updateEmojiPreview();
+                    });
+                    emojiPreview.appendChild(emojiSpan);
+                });
+                emojiInput.value = selectedEmojis.join('');
+            }
+        })();
+    </script>
 @endsection
