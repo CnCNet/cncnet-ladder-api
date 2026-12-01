@@ -194,4 +194,42 @@ class LadderEventDefinitionTest extends TestCase
         $this->expectExceptionMessage("exclusive_group 'solo' must have at least two awards");
         LadderEventDefinition::fromConfig(self::SLUG, $this->withAward(['exclusive_group' => 'solo']));
     }
+
+    public function test_exclude_group_filter_accepted_on_count_awards(): void
+    {
+        $def = LadderEventDefinition::fromConfig(self::SLUG, $this->withAward(['filters' => ['exclude_group' => 's_class']]));
+        $this->assertNotNull($def->award('extra'));
+    }
+
+    public function test_exclude_group_filter_rejected_on_streaming_awards(): void
+    {
+        $this->expectException(InvalidEventConfigException::class);
+        $this->expectExceptionMessage("unknown filter 'exclude_group'");
+        LadderEventDefinition::fromConfig(self::SLUG, $this->withAward([
+            'type' => 'streaming', 'roles' => ['player'], 'filters' => ['exclude_group' => 's_class'],
+        ]));
+    }
+
+    public function test_undeclared_exclude_group_rejected(): void
+    {
+        $this->expectException(InvalidEventConfigException::class);
+        $this->expectExceptionMessage("undeclared group 'nobody'");
+        LadderEventDefinition::fromConfig(self::SLUG, $this->withAward(['filters' => ['exclude_group' => 'nobody']]));
+    }
+
+    public function test_exclude_group_is_a_referenced_group(): void
+    {
+        $award = AwardDefinition::fromArray([
+            'key' => 'x', 'section' => 'performance', 'title' => 'X', 'description' => '',
+            'type' => 'count', 'metric' => 'wins', 'filters' => ['exclude_group' => 'g'], 'prizes' => [1],
+        ]);
+        $this->assertContains('g', $award->referencedGroups());
+    }
+
+    public function test_chase_the_stars_excludes_s_class(): void
+    {
+        $award = LadderEventDefinition::fromConfig(self::SLUG, $this->shipped())->award('chase_the_stars');
+        $this->assertSame(['opponent_group' => 's_class', 'exclude_group' => 's_class'], $award->filters);
+        $this->assertContains('s_class', $award->referencedGroups());
+    }
 }

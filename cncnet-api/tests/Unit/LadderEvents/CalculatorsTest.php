@@ -19,7 +19,7 @@ class CalculatorsTest extends TestCase
 {
     const DEC = 1374;
     const JAN = 1375;
-    const U = 1, V = 2, P = 3, Q = 4, X = 5, Y = 6;
+    const U = 1, V = 2, P = 3, Q = 4, X = 5, Y = 6, S = 7;
 
     private LadderEventDefinition $def;
     private int $gameId = 0;
@@ -544,5 +544,66 @@ class CalculatorsTest extends TestCase
         ksort($a[0]);
         ksort($b[0]);
         $this->assertSame($a, $b);
+    }
+
+    private function excludeAward(string $metric = 'wins'): AwardDefinition
+    {
+        return AwardDefinition::fromArray([
+            'key' => 'excl', 'section' => 'performance', 'title' => 'Excl', 'description' => '',
+            'type' => 'count', 'metric' => $metric, 'filters' => ['exclude_group' => 'g'], 'prizes' => [1],
+        ]);
+    }
+
+    private function excludeValues(array $facts, array $opts = [], string $metric = 'wins'): array
+    {
+        $out = [];
+        foreach ((new CountCalculator())->compute($this->excludeAward($metric), $this->ctx($facts, $opts)) as $r)
+        {
+            $out[$r['user_key']] = $r['value'];
+        }
+        ksort($out);
+        return $out;
+    }
+
+    public function test_exclude_group_drops_wins_of_group_members(): void
+    {
+        $facts = [$this->fact(self::S), $this->fact(self::U)];
+        $this->assertSame([self::U => 1], $this->excludeValues($facts, ['groups' => ['g' => [self::S => true]]]));
+    }
+
+    public function test_exclude_group_applies_to_game_counts(): void
+    {
+        $facts = [$this->fact(self::S), $this->fact(self::S), $this->fact(self::U)];
+        $this->assertSame([self::U => 1], $this->excludeValues($facts, ['groups' => ['g' => [self::S => true]]], 'games'));
+    }
+
+    public function test_exclude_group_ignores_partner_membership(): void
+    {
+        $facts = [$this->fact(self::U, ['partner' => self::S])];
+        $this->assertSame([self::U => 1], $this->excludeValues($facts, ['groups' => ['g' => [self::S => true]]]));
+    }
+
+    public function test_exclude_group_with_empty_or_missing_group_excludes_nothing(): void
+    {
+        $facts = [$this->fact(self::S), $this->fact(self::U)];
+        $this->assertSame([self::U => 1, self::S => 1], $this->excludeValues($facts, ['groups' => ['g' => []]]));
+        $this->assertSame([self::U => 1, self::S => 1], $this->excludeValues($facts, ['groups' => []]));
+    }
+
+    public function test_exclude_group_uses_membership_in_context(): void
+    {
+        $facts = [$this->fact(self::S), $this->fact(self::U)];
+        $this->assertSame([self::U => 1], $this->excludeValues($facts, ['groups' => ['g' => [self::S => true]]]));
+        $this->assertSame([self::U => 1, self::S => 1], $this->excludeValues($facts, ['groups' => ['g' => []]]));
+    }
+
+    public function test_chase_the_stars_excludes_s_class_winners(): void
+    {
+        $ctx = $this->ctx([
+            $this->fact(self::S, ['partner' => self::Q, 'opponents' => [self::X, self::Y]]),
+            $this->fact(self::S, ['partner' => self::Q, 'opponents' => [self::X, self::Y]]),
+            $this->fact(self::U, ['partner' => self::Q, 'opponents' => [self::X, 10]]),
+        ], ['groups' => ['s_class' => [self::X => true, self::Y => true, self::S => true]]]);
+        $this->assertSame([self::U => 1], $this->values('chase_the_stars', $ctx));
     }
 }

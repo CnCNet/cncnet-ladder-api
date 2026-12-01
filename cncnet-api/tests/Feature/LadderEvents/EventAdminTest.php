@@ -244,4 +244,22 @@ class EventAdminTest extends TestCase
             ->assertOk()
             ->assertSee('/admin/events/' . self::SLUG, false);
     }
+
+    public function test_chase_the_stars_override_rejects_s_class_winner(): void
+    {
+        Queue::fake();
+        $s = $this->makeUser('S', ['group' => 's_class']);
+        $q = $this->makeUser('Q', ['group' => 's_class']);
+        [$u, $v, $w] = [$this->makeUser('U'), $this->makeUser('V'), $this->makeUser('W')];
+
+        $game1 = $this->addGame([$s, $v], [$q, $w], ['at' => '2026-12-10 10:00:00']);
+        $game2 = $this->addGame([$u, $v], [$q, $w], ['at' => '2026-12-11 10:00:00']);
+
+        $post = fn (int $userId, int $gameId) => $this->asOrganiser()->post($this->base . '/results',
+            ['award_key' => 'chase_the_stars', 'user_id' => $userId, 'game_id' => $gameId]);
+
+        $post($s->id, $game1)->assertSessionHasErrors(['game_id' => 'Game is not a win for this player that meets the award criteria']);
+        $this->assertSame(0, DB::table('ladder_event_award_results')->where('award_key', 'chase_the_stars')->count());
+        $post($u->id, $game2)->assertSessionHasNoErrors();
+    }
 }
