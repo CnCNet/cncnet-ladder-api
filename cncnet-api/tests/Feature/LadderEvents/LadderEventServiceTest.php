@@ -357,4 +357,37 @@ class LadderEventServiceTest extends TestCase
 
         $this->assertSame($frozen, $this->service->payloadFor($this->event->fresh()));
     }
+
+    public function test_dayi_of_nikoz_includes_nnn_partner_and_lists_three_members(): void
+    {
+        $this->makeUser('Niek', ['group' => 'partner_niek_dayi']);
+        $this->makeUser('hasan', ['alias' => 'Dayi', 'group' => 'partner_niek_dayi']);
+        $nnn = $this->makeUser('ovk1gee', ['alias' => 'Nski', 'player' => 'nnn', 'group' => 'partner_niek_dayi']);
+        $u = $this->makeUser('U');
+        $o1 = $this->makeUser('O1');
+        $o2 = $this->makeUser('O2');
+        $this->addGame([$u, $nnn], [$o1, $o2], ['at' => '2026-12-10 10:00:00']);
+        $this->addGame([$u, $nnn], [$o1, $o2], ['at' => '2026-12-11 10:00:00']);
+
+        $payload = $this->service->compute($this->event, Carbon::parse('2026-12-20', 'UTC'));
+
+        $card = $this->card($payload, 'dayi_of_nikoz');
+        $this->assertSame($u->id, $card['leaders'][0]['user_key']);
+        $this->assertSame(2, $card['leaders'][0]['value']);
+        $this->assertSame('Most wins partnered with Dayi, Niek and Nski.', $card['description']);
+    }
+
+    public function test_new_group_member_shows_after_recompute(): void
+    {
+        $this->makeUser('Niek', ['group' => 'partner_niek_dayi']);
+        $this->makeUser('hasan', ['alias' => 'Dayi', 'group' => 'partner_niek_dayi']);
+        $now = Carbon::parse('2026-12-20', 'UTC');
+
+        $before = $this->service->compute($this->event, $now);
+        $this->assertSame('Most wins partnered with Dayi and Niek.', $this->card($before, 'dayi_of_nikoz')['description']);
+
+        $this->makeUser('ovk1gee', ['alias' => 'Nski', 'group' => 'partner_niek_dayi']);
+        $after = $this->service->compute($this->event->fresh(), $now);
+        $this->assertSame('Most wins partnered with Dayi, Niek and Nski.', $this->card($after, 'dayi_of_nikoz')['description']);
+    }
 }
