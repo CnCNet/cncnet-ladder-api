@@ -463,9 +463,9 @@ class CalculatorsTest extends TestCase
     {
         $korea = $this->def->award('faction_korea')->title;
         [$out, $notes] = $this->groupRun([
-            'faction_france' => [1 => 20, 3 => 15],
+            'faction_france' => [1 => 20, 2 => 15],
             'faction_korea' => [1 => 20, 3 => 12],
-            'faction_cuba' => [1 => 20, 3 => 18],
+            'faction_cuba' => [1 => 20, 4 => 18],
         ]);
         $this->assertSame([1], $this->leaderKeys($out['faction_korea']));
         $this->assertSame(["A excluded: already leads $korea"], $notes['faction_france']);

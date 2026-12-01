@@ -324,8 +324,9 @@ class LadderEventServiceTest extends TestCase
         $this->seedFactionConflict();
         $now = Carbon::parse('2026-12-20', 'UTC');
 
+        $this->service->build($this->event->fresh(), $now);
         DB::enableQueryLog();
-        $this->service->compute($this->event, $now);
+        $this->service->build($this->event->fresh(), $now);
         $with = count(DB::getQueryLog());
         DB::flushQueryLog();
 
@@ -335,7 +336,7 @@ class LadderEventServiceTest extends TestCase
             unset($cfg['ra2-2v2-holiday-2026']['awards'][$i]['exclusive_group']);
         }
         config(['ladder_events' => $cfg]);
-        $this->service->compute($this->event, $now);
+        $this->service->build($this->event->fresh(), $now);
         $without = count(DB::getQueryLog());
         DB::disableQueryLog();
 
