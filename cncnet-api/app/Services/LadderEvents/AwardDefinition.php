@@ -38,6 +38,7 @@ final class AwardDefinition
         public readonly ?string $decidedBy = null,
         public readonly ?string $exclusiveWith = null,
         public readonly bool $exclusiveWinsTies = false,
+        public readonly ?string $exclusiveGroup = null,
     ) {
     }
 
@@ -58,6 +59,7 @@ final class AwardDefinition
             decidedBy: $a['decided_by'] ?? null,
             exclusiveWith: $a['exclusive_with'] ?? null,
             exclusiveWinsTies: (bool) ($a['exclusive_wins_ties'] ?? false),
+            exclusiveGroup: isset($a['exclusive_group']) ? (string) $a['exclusive_group'] : null,
         );
     }
 

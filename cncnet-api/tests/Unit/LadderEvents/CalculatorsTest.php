@@ -293,7 +293,7 @@ class CalculatorsTest extends TestCase
         $this->assertSame(['U excluded: already leads Let Me See! Let Me See!'], $notes['eye_of_beholder']);
     }
 
-    // FR-025: no other exclusivity — the same user may lead several awards
+    // Outside exclusive groups the same user may lead several awards
     public function test_user_can_lead_many_awards(): void
     {
         $r = new AwardResolver();
@@ -317,5 +317,203 @@ class CalculatorsTest extends TestCase
 
         [$s, $e] = $this->def->awardWindow($this->def->award('faction_cuba'));
         $this->assertSame('live', $r->windowStatus($s, $e, Carbon::parse('2026-12-20', 'UTC')));
+    }
+
+    // ---- faction-award-exclusivity: exclusive groups ----
+
+    /** @param array<string, array<int, int>> $values award key => [user key => value] */
+    private function groupRanked(array $values): array
+    {
+        $r = new AwardResolver();
+        $names = [1 => 'A', 2 => 'B', 3 => 'C', 4 => 'D'];
+        $ranked = [];
+        foreach ($values as $award => $byUser)
+        {
+            $raw = [];
+            foreach ($byUser as $u => $v)
+            {
+                $raw[] = ['user_key' => $u, 'value' => $v];
+            }
+            $ranked[$award] = $r->rank($raw, $names);
+        }
+        return $ranked;
+    }
+
+    private function groupAwards(?array $keys = null): array
+    {
+        $keys ??= array_keys($this->def->exclusiveGroups()['faction']);
+        $out = [];
+        foreach ($this->def->exclusiveGroups()['faction'] as $k)
+        {
+            $out[$k] = $this->def->award($k);
+        }
+        return $out;
+    }
+
+    private function groupRun(array $values): array
+    {
+        $awards = $this->groupAwards();
+        $ranked = [];
+        foreach ($awards as $k => $_)
+        {
+            $ranked[$k] = [];
+        }
+        $ranked = array_merge($ranked, $this->groupRanked($values));
+        return (new AwardResolver())->applyGroupExclusivity($ranked, $awards);
+    }
+
+    private function leaderKeys(array $entries): array
+    {
+        return array_column(array_filter($entries, fn ($e) => $e['place'] === 1), 'user_key');
+    }
+
+    public function test_group_single_conflict(): void
+    {
+        [$out, $notes] = $this->groupRun([
+            'faction_france' => [1 => 20, 2 => 18],
+            'faction_korea' => [1 => 25],
+        ]);
+        $this->assertSame([1], $this->leaderKeys($out['faction_korea']));
+        $this->assertSame([2], $this->leaderKeys($out['faction_france']));
+        $this->assertSame(['A excluded: already leads ' . $this->def->award('faction_korea')->title], $notes['faction_france']);
+    }
+
+    public function test_group_removed_user_dropped_and_ties_reassigned(): void
+    {
+        [$out, $notes] = $this->groupRun([
+            'faction_france' => [1 => 20, 2 => 18, 3 => 18],
+            'faction_korea' => [1 => 25],
+        ]);
+        $this->assertSame([2, 3], array_column($out['faction_france'], 'user_key'));
+        $this->assertSame([1, 1], array_column($out['faction_france'], 'place'));
+        $this->assertTrue($out['faction_france'][0]['tied']);
+    }
+
+    public function test_group_tie_broken_by_lead_then_prize_order(): void
+    {
+        [$out] = $this->groupRun(['faction_france' => [1 => 20, 2 => 15], 'faction_korea' => [1 => 20, 3 => 12]]);
+        $this->assertSame([1], $this->leaderKeys($out['faction_korea']));
+        $this->assertSame([2], $this->leaderKeys($out['faction_france']));
+
+        [$out] = $this->groupRun(['faction_france' => [1 => 20, 2 => 15], 'faction_korea' => [1 => 20, 3 => 15]]);
+        $this->assertSame([1], $this->leaderKeys($out['faction_france']));
+        $this->assertSame([3], $this->leaderKeys($out['faction_korea']));
+
+        [$out] = $this->groupRun(['faction_france' => [1 => 20, 2 => 20], 'faction_korea' => [1 => 20, 3 => 17]]);
+        $this->assertSame([1], $this->leaderKeys($out['faction_korea']));
+        $this->assertSame([2], $this->leaderKeys($out['faction_france']));
+    }
+
+    public function test_group_cascade_chain(): void
+    {
+        [$out, $notes] = $this->groupRun([
+            'faction_france' => [1 => 20, 2 => 18, 3 => 15],
+            'faction_korea' => [1 => 25],
+            'faction_cuba' => [2 => 22],
+        ]);
+        $this->assertSame([1], $this->leaderKeys($out['faction_korea']));
+        $this->assertSame([2], $this->leaderKeys($out['faction_cuba']));
+        $this->assertSame([3], $this->leaderKeys($out['faction_france']));
+        $this->assertContains('A excluded: already leads ' . $this->def->award('faction_korea')->title, $notes['faction_france']);
+        $this->assertContains('B excluded: already leads ' . $this->def->award('faction_cuba')->title, $notes['faction_france']);
+    }
+
+    public function test_group_joint_leader_removed(): void
+    {
+        [$out, $notes] = $this->groupRun([
+            'faction_france' => [1 => 20, 4 => 20],
+            'faction_korea' => [1 => 25],
+        ]);
+        $this->assertCount(1, $out['faction_france']);
+        $this->assertSame(4, $out['faction_france'][0]['user_key']);
+        $this->assertSame(1, $out['faction_france'][0]['place']);
+        $this->assertFalse($out['faction_france'][0]['tied']);
+        $this->assertCount(1, $notes['faction_france']);
+    }
+
+    public function test_group_empty_card_after_removal(): void
+    {
+        [$out, $notes] = $this->groupRun([
+            'faction_libya' => [1 => 5],
+            'faction_korea' => [1 => 10],
+        ]);
+        $this->assertSame([], $out['faction_libya']);
+        $this->assertSame(['A excluded: already leads ' . $this->def->award('faction_korea')->title], $notes['faction_libya']);
+    }
+
+    public function test_group_runner_up_not_removed(): void
+    {
+        [$out, $notes] = $this->groupRun([
+            'faction_korea' => [1 => 25],
+            'faction_france' => [2 => 20, 1 => 12],
+        ]);
+        $this->assertSame([2, 1], array_column($out['faction_france'], 'user_key'));
+        $this->assertArrayNotHasKey('faction_france', $notes);
+    }
+
+    public function test_group_notes_name_final_kept_award(): void
+    {
+        $korea = $this->def->award('faction_korea')->title;
+        [$out, $notes] = $this->groupRun([
+            'faction_france' => [1 => 20, 2 => 15],
+            'faction_korea' => [1 => 20, 3 => 12],
+            'faction_cuba' => [1 => 20, 4 => 18],
+        ]);
+        $this->assertSame([1], $this->leaderKeys($out['faction_korea']));
+        $this->assertSame(["A excluded: already leads $korea"], $notes['faction_france']);
+        $this->assertSame(["A excluded: already leads $korea"], $notes['faction_cuba']);
+
+        $cuba = $this->def->award('faction_cuba')->title;
+        [$out, $notes] = $this->groupRun([
+            'faction_korea' => [1 => 10],
+            'faction_cuba' => [2 => 15, 1 => 12],
+            'faction_france' => [2 => 20],
+        ]);
+        $this->assertSame([1], $this->leaderKeys($out['faction_cuba']));
+        $this->assertSame([], $out['faction_korea']);
+        $this->assertSame(["A excluded: already leads $cuba"], $notes['faction_korea']);
+        $this->assertSame(['B excluded: already leads ' . $this->def->award('faction_france')->title], $notes['faction_cuba']);
+    }
+
+    public function test_group_ignores_non_members(): void
+    {
+        $r = new AwardResolver();
+        $ranked = [
+            'faction_cuba' => $r->rank([['user_key' => 1, 'value' => 3]], [1 => 'A']),
+            'santa_cubaus' => $r->rank([['user_key' => 1, 'value' => 3]], [1 => 'A']),
+            'most_wins' => $r->rank([['user_key' => 1, 'value' => 3]], [1 => 'A']),
+        ];
+        $awards = [];
+        foreach (array_keys($ranked) as $k)
+        {
+            $awards[$k] = $this->def->award($k);
+        }
+        [$out, $notes] = $r->applyGroupExclusivity($ranked, $awards);
+        $this->assertSame($ranked, $out);
+        $this->assertSame([], $notes);
+    }
+
+    public function test_group_resolution_deterministic(): void
+    {
+        $values = [
+            'faction_france' => [1 => 20, 2 => 18, 3 => 15],
+            'faction_korea' => [1 => 25],
+            'faction_cuba' => [2 => 22],
+        ];
+        $awards = $this->groupAwards();
+        $ranked = [];
+        foreach ($awards as $k => $_)
+        {
+            $ranked[$k] = [];
+        }
+        $ranked = array_merge($ranked, $this->groupRanked($values));
+        $shuffled = array_reverse($ranked, true);
+
+        $r = new AwardResolver();
+        $a = $r->applyGroupExclusivity($ranked, $awards);
+        $b = $r->applyGroupExclusivity($shuffled, $awards);
+        ksort($a[0]);
+        ksort($b[0]);
+        $this->assertSame($a, $b);
     }
 }

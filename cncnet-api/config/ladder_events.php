@@ -18,6 +18,9 @@
 | Count filters: days, faction, opponent_group, partner_group, partner_outside_top
 | Streaming filters: days
 |
+| Optional award key exclusive_group: awards sharing a value form an exclusive group; a user
+| can lead at most one award in it (faction-award-exclusivity spec).
+|
 | Description placeholder ":members" is replaced with the display names of the
 | award's opponent_group / partner_group / candidates group.
 |
@@ -26,7 +29,7 @@
 $faction = fn (string $key, string $title, int $localId) => [
     'key' => $key, 'section' => 'faction', 'title' => $title,
     'description' => "Most wins playing as {$title} across both months.",
-    'type' => 'count', 'metric' => 'wins', 'filters' => ['faction' => $localId], 'prizes' => [25],
+    'type' => 'count', 'metric' => 'wins', 'filters' => ['faction' => $localId], 'prizes' => [25], 'exclusive_group' => 'faction',
 ];
 
 return [

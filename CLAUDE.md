@@ -385,6 +385,15 @@ cd cncnet-api && php artisan tinker
 
 This applies to: artisan, composer, tinker, migrations, queue commands, etc.
 
+## Pipeline commands
+Used by the /feature agents. All commands run inside the container.
+- Full tests: `docker exec dev_cncnet_ladder_app php artisan test`
+- Filtered:   `docker exec dev_cncnet_ladder_app php artisan test --filter=<Name>`
+- Syntax:     `docker exec dev_cncnet_ladder_app php -l <file>`
+- Lint/format/static analysis: none configured (no Pint, PHPStan or ESLint)
+- Container up? `docker ps --filter name=dev_cncnet_ladder_app`
+- PR base branch: `develop`
+
 ## Troubleshooting
 
 **"No supported encrypter found"**:
