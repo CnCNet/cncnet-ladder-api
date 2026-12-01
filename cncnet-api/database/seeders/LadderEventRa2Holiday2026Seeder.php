@@ -25,7 +25,7 @@ class LadderEventRa2Holiday2026Seeder extends Seeder
         's_class' => [3118, 17651, 41776, 35501, 928],   // Latof, Qien, Ossama, Lgnd, Marko
         'partner_mikoz' => [19693],                        // Mikoz
         'partner_zedd_beta' => [13, 51953],                // Zedd, Beta
-        'partner_niek_dayi' => [14579, 71425],             // Niek, Dayi
+        'partner_niek_dayi' => [14579, 71425, 6518],      // Niek, Dayi, nnn (alias Nski)
         'selector_gino' => [5299],                         // Gino
         'selector_edd' => [2152],                          // Edd
         'selector_steve' => [18323],                       // Monster (shown as "Steve")

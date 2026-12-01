@@ -167,6 +167,35 @@ class CalculatorsTest extends TestCase
         $this->assertSame([self::U => 3], $this->values('beta_to_zedd', $ctx));
     }
 
+    public function test_dayi_of_nikoz_counts_wins_with_any_of_three_partners(): void
+    {
+        $niek = 14579; $dayi = 71425; $nnn = 6518;
+        $ctx = $this->ctx([
+            $this->fact(self::U, ['partner' => $niek]),
+            $this->fact(self::U, ['partner' => $dayi]),
+            $this->fact(self::U, ['partner' => $nnn]),
+            $this->fact(self::U, ['partner' => $nnn]),
+            $this->fact(self::U, ['partner' => $nnn, 'win' => false]),
+        ], ['groups' => ['partner_niek_dayi' => [$niek => true, $dayi => true, $nnn => true]]]);
+        $this->assertSame([self::U => 4], $this->values('dayi_of_nikoz', $ctx));
+    }
+
+    public function test_dayi_of_nikoz_counts_nnns_own_wins_with_niek(): void
+    {
+        $niek = 14579; $dayi = 71425; $nnn = 6518;
+        $facts = [];
+        for ($i = 0; $i < 3; $i++)
+        {
+            $game = 900 + $i;
+            $facts[] = $this->fact($nnn, ['partner' => $niek, 'game' => $game]);
+            $facts[] = $this->fact($niek, ['partner' => $nnn, 'game' => $game]);
+        }
+        $ctx = $this->ctx($facts, ['groups' => ['partner_niek_dayi' => [$niek => true, $dayi => true, $nnn => true]]]);
+        $values = $this->values('dayi_of_nikoz', $ctx);
+        ksort($values);
+        $this->assertSame([$nnn => 3, $niek => 3], $values);
+    }
+
     // FR-014
     public function test_holiday_faction_award(): void
     {
