@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\Http;
 
 class TwitchService
 {
-    protected string $clientId;
-    protected string $clientSecret;
+    protected ?string $clientId;
+    protected ?string $clientSecret;
 
     public function __construct()
     {
@@ -35,6 +35,10 @@ class TwitchService
 
     public function isUserLive(string $username): bool
     {
+        if (empty($this->clientId) || empty($this->clientSecret)) {
+            return false;
+        }
+
         $token = $this->getAccessToken();
 
         if (!$token) {

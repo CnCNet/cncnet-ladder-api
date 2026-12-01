@@ -169,7 +169,7 @@ class PlayerMatchRequestTest extends TestCase
         // queue a 1st player
         $this
             ->jwtAuth($this->user1)
-            ->post('/api/v2/qm/'.$ladderName.'/'.$this->player1->username, [
+            ->post('/api/v1/qm/'.$ladderName.'/'.$this->player1->username, [
                 'version' => '1.83',
                 'type' => 'match me up',
                 'map_bitfield' => 0xffffffff,
@@ -183,7 +183,7 @@ class PlayerMatchRequestTest extends TestCase
         // queue a 2nd player
         $this
             ->jwtAuth($u2)
-            ->post('/api/v2/qm/'.$ladderName.'/'.$p2->username, [
+            ->post('/api/v1/qm/'.$ladderName.'/'.$p2->username, [
                 'version' => '1.83',
                 'type' => 'match me up',
                 'map_bitfield' => 0xffffffff,
@@ -196,7 +196,7 @@ class PlayerMatchRequestTest extends TestCase
         // queue a 2nd player
         $response = $this
             ->jwtAuth($u2)
-            ->post('/api/v2/qm/'.$ladderName.'/'.$p2->username, [
+            ->post('/api/v1/qm/'.$ladderName.'/'.$p2->username, [
                 'version' => '1.83',
                 'type' => 'match me up',
                 'map_bitfield' => 0xffffffff,
