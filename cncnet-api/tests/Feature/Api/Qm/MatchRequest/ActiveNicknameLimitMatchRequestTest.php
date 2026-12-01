@@ -126,7 +126,7 @@ class ActiveNicknameLimitMatchRequestTest extends TestCase
         DB::table('player_active_handles')->where('player_id', $otherPlayer->id)->update(['ladder_id' => $other->id]);
 
         $old = PlayerActiveHandle::setPlayerActiveHandle($this->ladder->id, $this->alpha->id, $this->user->id);
-        $old->created_at = now()->subMonth();
+        $old->created_at = now()->startOfMonth()->subDay();
         $old->save();
 
         $json = $this->qm('bravo')->json();

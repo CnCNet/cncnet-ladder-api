@@ -54,7 +54,7 @@ class PlayerActivationTest extends TestCase
         PlayerActiveHandle::setPlayerActiveHandle($other->id, $otherPlayer->id, $this->user->id);
 
         $old = PlayerActiveHandle::setPlayerActiveHandle($this->ladder->id, $this->bravo->id, $this->user->id);
-        $old->created_at = Carbon::now()->subMonth();
+        $old->created_at = Carbon::now()->startOfMonth()->subDay();
         $old->save();
 
         PlayerActiveHandle::setPlayerActiveHandle($this->ladder->id, $this->alpha->id, $this->user->id);

@@ -9,7 +9,6 @@ use App\Models\EmailVerification;
 use App\Models\PlayerActiveHandle;
 use App\Models\User;
 use App\Rules\EmojiString;
-use Carbon\Carbon;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
