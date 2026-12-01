@@ -93,6 +93,12 @@ class CountCalculator implements AwardCalculator
             $out[] = fn (GameFact $f) => $f->partnerKey !== null && isset($group[$f->partnerKey]);
         }
 
+        if (isset($filters['exclude_group']))
+        {
+            $group = $ctx->group($filters['exclude_group']);
+            $out[] = fn (GameFact $f) => !isset($group[$f->userKey]);
+        }
+
         if (isset($filters['partner_outside_top']))
         {
             $n = (int) $filters['partner_outside_top'];

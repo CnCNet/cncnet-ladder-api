@@ -390,4 +390,57 @@ class LadderEventServiceTest extends TestCase
         $after = $this->service->compute($this->event->fresh(), $now);
         $this->assertSame('Most wins partnered with Dayi, Niek and Nski.', $this->card($after, 'dayi_of_nikoz')['description']);
     }
+
+    public function test_chase_the_stars_leaders_exclude_s_class_players(): void
+    {
+        $qien = $this->makeUser('Qien', ['group' => 's_class']);
+        $lgnd = $this->makeUser('Lgnd', ['group' => 's_class']);
+        $marko = $this->makeUser('Marko', ['group' => 's_class']);
+        $u = $this->makeUser('U');
+        $v = $this->makeUser('V');
+        $this->addGame([$marko, $qien], [$lgnd, $v], ['at' => '2026-12-10 10:00:00']);
+        $this->addGame([$marko, $qien], [$lgnd, $v], ['at' => '2026-12-11 10:00:00']);
+        $this->addGame([$u, $v], [$qien, $lgnd], ['at' => '2026-12-12 10:00:00']);
+
+        $payload = $this->service->compute($this->event, Carbon::parse('2026-12-20', 'UTC'));
+        $card = $this->card($payload, 'chase_the_stars');
+
+        $keys = array_column($card['leaders'], 'user_key');
+        sort($keys);
+        $expected = [$u->id, $v->id];
+        sort($expected);
+        $this->assertSame($expected, $keys);
+        foreach ($card['leaders'] as $leader)
+        {
+            $this->assertSame(1, $leader['value']);
+        }
+        $this->assertSame('Most wins against S-Class players: Lgnd, Marko and Qien.', $card['description']);
+    }
+
+    public function test_exclude_group_adds_no_queries(): void
+    {
+        $this->seedGames();
+        $now = Carbon::parse('2026-12-20', 'UTC');
+
+        $this->service->build($this->event->fresh(), $now);
+        DB::enableQueryLog();
+        $this->service->build($this->event->fresh(), $now);
+        $with = count(DB::getQueryLog());
+        DB::flushQueryLog();
+
+        $cfg = config('ladder_events');
+        foreach ($cfg['ra2-2v2-holiday-2026']['awards'] as $i => $a)
+        {
+            if ($a['key'] === 'chase_the_stars')
+            {
+                unset($cfg['ra2-2v2-holiday-2026']['awards'][$i]['filters']['exclude_group']);
+            }
+        }
+        config(['ladder_events' => $cfg]);
+        $this->service->build($this->event->fresh(), $now);
+        $without = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        $this->assertSame($without, $with);
+    }
 }
