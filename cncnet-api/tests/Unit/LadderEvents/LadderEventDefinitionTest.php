@@ -148,7 +148,6 @@ class LadderEventDefinitionTest extends TestCase
         $this->assertTrue($e->eq($def->ends));
     }
 
-    // FR-001
     public function test_exclusive_group_parsed(): void
     {
         $config = $this->withAward(['key' => 'g1', 'exclusive_group' => 'x']);
@@ -160,7 +159,6 @@ class LadderEventDefinitionTest extends TestCase
         $this->assertNull($def->award('most_wins')->exclusiveGroup);
     }
 
-    // FR-002
     public function test_faction_awards_form_exclusive_group(): void
     {
         $def = LadderEventDefinition::fromConfig(self::SLUG, $this->shipped());
@@ -176,7 +174,6 @@ class LadderEventDefinitionTest extends TestCase
         }
     }
 
-    // FR-003
     public function test_empty_exclusive_group_rejected(): void
     {
         $this->expectException(InvalidEventConfigException::class);
@@ -184,7 +181,6 @@ class LadderEventDefinitionTest extends TestCase
         LadderEventDefinition::fromConfig(self::SLUG, $this->withAward(['exclusive_group' => '']));
     }
 
-    // FR-004
     public function test_exclusive_group_with_exclusive_with_rejected(): void
     {
         $this->expectException(InvalidEventConfigException::class);
@@ -192,7 +188,6 @@ class LadderEventDefinitionTest extends TestCase
         LadderEventDefinition::fromConfig(self::SLUG, $this->withAward(['exclusive_with' => 'let_me_see', 'exclusive_group' => 'faction']));
     }
 
-    // FR-005
     public function test_single_member_exclusive_group_rejected(): void
     {
         $this->expectException(InvalidEventConfigException::class);

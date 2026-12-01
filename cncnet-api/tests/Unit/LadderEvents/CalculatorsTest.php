@@ -293,7 +293,7 @@ class CalculatorsTest extends TestCase
         $this->assertSame(['U excluded: already leads Let Me See! Let Me See!'], $notes['eye_of_beholder']);
     }
 
-    // FR-025 (amended; FR-014, FR-019 faction-award-exclusivity): outside exclusive groups the same user may lead several awards
+    // Outside exclusive groups the same user may lead several awards
     public function test_user_can_lead_many_awards(): void
     {
         $r = new AwardResolver();
@@ -367,7 +367,6 @@ class CalculatorsTest extends TestCase
         return array_column(array_filter($entries, fn ($e) => $e['place'] === 1), 'user_key');
     }
 
-    // FR-006, FR-008
     public function test_group_single_conflict(): void
     {
         [$out, $notes] = $this->groupRun([
@@ -379,7 +378,6 @@ class CalculatorsTest extends TestCase
         $this->assertSame(['A excluded: already leads ' . $this->def->award('faction_korea')->title], $notes['faction_france']);
     }
 
-    // FR-008
     public function test_group_removed_user_dropped_and_ties_reassigned(): void
     {
         [$out, $notes] = $this->groupRun([
@@ -391,7 +389,6 @@ class CalculatorsTest extends TestCase
         $this->assertTrue($out['faction_france'][0]['tied']);
     }
 
-    // FR-007
     public function test_group_tie_broken_by_lead_then_prize_order(): void
     {
         [$out] = $this->groupRun(['faction_france' => [1 => 20, 2 => 15], 'faction_korea' => [1 => 20, 3 => 12]]);
@@ -407,7 +404,6 @@ class CalculatorsTest extends TestCase
         $this->assertSame([2], $this->leaderKeys($out['faction_france']));
     }
 
-    // FR-009
     public function test_group_cascade_chain(): void
     {
         [$out, $notes] = $this->groupRun([
@@ -422,7 +418,6 @@ class CalculatorsTest extends TestCase
         $this->assertContains('B excluded: already leads ' . $this->def->award('faction_cuba')->title, $notes['faction_france']);
     }
 
-    // FR-010
     public function test_group_joint_leader_removed(): void
     {
         [$out, $notes] = $this->groupRun([
@@ -436,7 +431,6 @@ class CalculatorsTest extends TestCase
         $this->assertCount(1, $notes['faction_france']);
     }
 
-    // FR-011
     public function test_group_empty_card_after_removal(): void
     {
         [$out, $notes] = $this->groupRun([
@@ -447,7 +441,6 @@ class CalculatorsTest extends TestCase
         $this->assertSame(['A excluded: already leads ' . $this->def->award('faction_korea')->title], $notes['faction_libya']);
     }
 
-    // FR-012
     public function test_group_runner_up_not_removed(): void
     {
         [$out, $notes] = $this->groupRun([
@@ -458,7 +451,6 @@ class CalculatorsTest extends TestCase
         $this->assertArrayNotHasKey('faction_france', $notes);
     }
 
-    // FR-013
     public function test_group_notes_name_final_kept_award(): void
     {
         $korea = $this->def->award('faction_korea')->title;
@@ -483,7 +475,6 @@ class CalculatorsTest extends TestCase
         $this->assertSame(['B excluded: already leads ' . $this->def->award('faction_france')->title], $notes['faction_cuba']);
     }
 
-    // FR-014
     public function test_group_ignores_non_members(): void
     {
         $r = new AwardResolver();
@@ -502,7 +493,6 @@ class CalculatorsTest extends TestCase
         $this->assertSame([], $notes);
     }
 
-    // NFR-001
     public function test_group_resolution_deterministic(): void
     {
         $values = [

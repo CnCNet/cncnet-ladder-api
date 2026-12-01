@@ -270,7 +270,6 @@ class LadderEventServiceTest extends TestCase
         return $keys;
     }
 
-    // FR-006, FR-016
     public function test_faction_group_exclusivity_end_to_end(): void
     {
         [$u, $v] = $this->seedFactionConflict();
@@ -287,7 +286,6 @@ class LadderEventServiceTest extends TestCase
         $this->assertSame($all, array_values(array_unique($all)), 'no user leads two faction cards');
     }
 
-    // FR-015
     public function test_faction_group_override_unaffected(): void
     {
         [$u, $v] = $this->seedFactionConflict();
@@ -305,7 +303,6 @@ class LadderEventServiceTest extends TestCase
         $this->assertSame($u->id, $this->card($payload, 'faction_korea')['leaders'][0]['user_key']);
     }
 
-    // NFR-003
     public function test_faction_group_payload_shape_unchanged(): void
     {
         $this->seedFactionConflict();
@@ -318,7 +315,6 @@ class LadderEventServiceTest extends TestCase
         $this->assertSame($b, $a);
     }
 
-    // NFR-002
     public function test_faction_group_adds_no_queries(): void
     {
         $this->seedFactionConflict();
@@ -343,7 +339,6 @@ class LadderEventServiceTest extends TestCase
         $this->assertSame($without, $with);
     }
 
-    // FR-017
     public function test_finalised_payload_not_recomputed_under_group_rule(): void
     {
         [$u] = $this->seedFactionConflict();

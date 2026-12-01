@@ -160,7 +160,7 @@ final class LadderEventDefinition
             }
         }
 
-        // Exclusive groups (faction-award-exclusivity FR-003 to FR-005)
+        // Exclusive groups: non-empty name, not combined with exclusive_with, at least two members
         $groupCounts = [];
         foreach ($awards as $a)
         {

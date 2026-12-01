@@ -7,7 +7,7 @@ use Carbon\Carbon;
 /**
  * Turns raw calculator values into award card payloads.
  * FR-018, FR-020, FR-023, FR-024, FR-025, FR-028.
- * Exclusive groups: faction-award-exclusivity FR-006 to FR-013.
+ * Exclusive groups: a user may lead at most one award in the same group.
  */
 class AwardResolver
 {
@@ -120,8 +120,8 @@ class AwardResolver
     }
 
     /**
-     * Exclusive groups (faction-award-exclusivity FR-006 to FR-013): a user may lead at most one award per group.
-     * Cascades until stable. Overrides are not considered (FR-015).
+     * Exclusive groups: a user may lead at most one award per group.
+     * Cascades until stable. Manual overrides are not considered.
      *
      * @param array<string, list<array>> $ranked award key => ranked entries (from rank())
      * @param array<string, AwardDefinition> $awards award key => definition, in config order
@@ -158,12 +158,12 @@ class AwardResolver
                     break;
                 }
 
-                // Highest value first, then lower user key (FR-009)
+                // Highest value first, then lower user key
                 $userKeys = array_keys($conflicted);
                 usort($userKeys, fn ($a, $b) => [max($conflicted[$b]), $a] <=> [max($conflicted[$a]), $b]);
                 $u = $userKeys[0];
 
-                // Keep: highest value, then largest lead, then earliest prize-list order (FR-006, FR-007)
+                // Keep: highest value, then largest lead, then earliest prize-list order
                 $keep = null;
                 $best = null;
                 foreach ($members as $index => $awardKey)
@@ -191,7 +191,7 @@ class AwardResolver
                 }
             }
 
-            // Notes name the final kept award (FR-013)
+            // Notes name the final kept award
             $finalLeader = [];
             foreach ($members as $awardKey)
             {

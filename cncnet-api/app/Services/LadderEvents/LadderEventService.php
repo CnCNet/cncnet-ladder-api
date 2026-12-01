@@ -186,7 +186,7 @@ class LadderEventService
         $urls = $this->profileUrls($ctx->facts, $historiesById, $def->ladder);
         $gameUrls = $this->gameUrls($results->pluck('game_id')->filter()->all(), $def->ladder);
 
-        // Rank, then cross-award exclusivity (FR-018 pairs, exclusive groups)
+        // Rank, then cross-award exclusivity (exclusive pairs, then exclusive groups)
         $ranked = [];
         $awardsByKey = [];
         foreach ($def->cardAwards() as $award)
