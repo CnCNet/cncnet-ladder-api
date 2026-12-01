@@ -766,6 +766,10 @@ class LadderService
 
         foreach ($gameReport->playerGameReports as $playerGR)
         {
+            // Observers never had their cache incremented, so there is nothing to undo
+            if ($playerGR->spectator)
+                continue;
+
             if ($history->ladder->clans_allowed)
             {
                 $clan = $playerGR->clan;
@@ -803,10 +807,12 @@ class LadderService
                 # Group playerGameReports by clan id, so we only update each clan once
                 # Grab the winning team, then opposite clan must be loser
                 $winningTeam = $gameReport->playerGameReports()->groupBy("clan_id")
+                    ->where("spectator", false)
                     ->where("won", true)
                     ->first();
 
                 $losingTeam = $gameReport->playerGameReports()->groupBy("clan_id")
+                    ->where("spectator", false)
                     ->where("clan_id", "!=", $winningTeam->clan_id)
                     ->first();
 
@@ -827,6 +833,10 @@ class LadderService
 
             foreach ($gameReport->playerGameReports as $playerGameReport)
             {
+                // Observers did not play, so the game must not count towards their games/losses
+                if ($playerGameReport->spectator)
+                    continue;
+
                 $this->savePlayerCache($playerGameReport, $history);
             }
         }
