@@ -7,6 +7,7 @@ use Carbon\Carbon;
 /**
  * Turns raw calculator values into award card payloads.
  * FR-018, FR-020, FR-023, FR-024, FR-025, FR-028.
+ * Exclusive groups: faction-award-exclusivity FR-006 to FR-013.
  */
 class AwardResolver
 {
@@ -116,6 +117,119 @@ class AwardResolver
         }
 
         return [$ranked, $notes];
+    }
+
+    /**
+     * Exclusive groups (faction-award-exclusivity FR-006 to FR-013): a user may lead at most one award per group.
+     * Cascades until stable. Overrides are not considered (FR-015).
+     *
+     * @param array<string, list<array>> $ranked award key => ranked entries (from rank())
+     * @param array<string, AwardDefinition> $awards award key => definition, in config order
+     * @return array{0: array<string, list<array>>, 1: array<string, string[]>} [ranked, notes per award]
+     */
+    public function applyGroupExclusivity(array $ranked, array $awards): array
+    {
+        $groups = [];
+        foreach ($awards as $key => $award)
+        {
+            if ($award->exclusiveGroup !== null)
+            {
+                $groups[$award->exclusiveGroup][] = $key;
+            }
+        }
+
+        $notes = [];
+        foreach ($groups as $members)
+        {
+            $removed = [];
+            while (true)
+            {
+                $leads = [];
+                foreach ($members as $awardKey)
+                {
+                    foreach ($this->leaderValues($ranked[$awardKey] ?? []) as $userKey => $value)
+                    {
+                        $leads[$userKey][$awardKey] = $value;
+                    }
+                }
+                $conflicted = array_filter($leads, fn ($l) => count($l) > 1);
+                if (!$conflicted)
+                {
+                    break;
+                }
+
+                // Highest value first, then lower user key (FR-009)
+                $userKeys = array_keys($conflicted);
+                usort($userKeys, fn ($a, $b) => [max($conflicted[$b]), $a] <=> [max($conflicted[$a]), $b]);
+                $u = $userKeys[0];
+
+                // Keep: highest value, then largest lead, then earliest prize-list order (FR-006, FR-007)
+                $keep = null;
+                $best = null;
+                foreach ($members as $index => $awardKey)
+                {
+                    if (!isset($conflicted[$u][$awardKey]))
+                    {
+                        continue;
+                    }
+                    $score = [$conflicted[$u][$awardKey], $this->leadOf($ranked[$awardKey], $u), -$index];
+                    if ($best === null || $score > $best)
+                    {
+                        $best = $score;
+                        $keep = $awardKey;
+                    }
+                }
+
+                foreach ($conflicted[$u] as $awardKey => $value)
+                {
+                    if ($awardKey === $keep)
+                    {
+                        continue;
+                    }
+                    $removed[] = [$u, $awardKey, $this->nameOf($ranked[$awardKey], $u)];
+                    $ranked[$awardKey] = $this->without($ranked[$awardKey], [$u => true]);
+                }
+            }
+
+            // Notes name the final kept award (FR-013)
+            $finalLeader = [];
+            foreach ($members as $awardKey)
+            {
+                foreach ($this->leaderValues($ranked[$awardKey] ?? []) as $userKey => $value)
+                {
+                    $finalLeader[$userKey] = $awardKey;
+                }
+            }
+            foreach ($removed as [$u, $awardKey, $name])
+            {
+                $kept = isset($finalLeader[$u]) ? $awards[$finalLeader[$u]]->title : null;
+                if ($kept !== null)
+                {
+                    $notes[$awardKey][] = $name . ' excluded: already leads ' . $kept;
+                }
+            }
+        }
+
+        return [$ranked, $notes];
+    }
+
+    /** The user's value minus the highest value of any other entry (the value itself if alone). */
+    private function leadOf(array $entries, int $userKey): int|float
+    {
+        $mine = 0;
+        $other = 0;
+        foreach ($entries as $e)
+        {
+            if ($e['user_key'] === $userKey)
+            {
+                $mine = $e['value'];
+            }
+            else
+            {
+                $other = max($other, $e['value']);
+            }
+        }
+        return $mine - $other;
     }
 
     private function leaderValues(array $entries): array

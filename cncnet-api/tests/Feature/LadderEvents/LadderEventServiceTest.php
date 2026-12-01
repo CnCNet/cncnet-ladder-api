@@ -238,4 +238,127 @@ class LadderEventServiceTest extends TestCase
         $this->assertTrue($see['estimated']);
         $this->assertSame('hours', $see['unit']);
     }
+
+    /** U wins 3 as Korea (1) and 2 as France (2); V wins 1 as France. */
+    private function seedFactionConflict(): array
+    {
+        [$u, $v, $w] = [$this->makeUser('U'), $this->makeUser('V'), $this->makeUser('W')];
+        $x = $this->makeUser('X');
+        $y = $this->makeUser('Y');
+        for ($i = 0; $i < 3; $i++)
+        {
+            $this->addGame([[$u, 1], $w], [$x, $y], ['at' => '2026-12-12 10:0' . $i . ':00']);
+        }
+        for ($i = 0; $i < 2; $i++)
+        {
+            $this->addGame([[$u, 2], $w], [$x, $y], ['at' => '2026-12-13 10:0' . $i . ':00']);
+        }
+        $this->addGame([[$v, 2], $w], [$x, $y], ['at' => '2026-12-14 10:00:00']);
+        return [$u, $v];
+    }
+
+    private function factionLeaderKeys(array $payload): array
+    {
+        $keys = [];
+        foreach ($payload['awards'] as $c)
+        {
+            if (str_starts_with($c['key'], 'faction_') && !empty($c['leaders']))
+            {
+                $keys[$c['key']] = array_column($c['leaders'], 'user_key');
+            }
+        }
+        return $keys;
+    }
+
+    // FR-006, FR-016
+    public function test_faction_group_exclusivity_end_to_end(): void
+    {
+        [$u, $v] = $this->seedFactionConflict();
+
+        $payload = $this->service->compute($this->event, Carbon::parse('2026-12-20', 'UTC'));
+
+        $korea = $this->card($payload, 'faction_korea');
+        $france = $this->card($payload, 'faction_france');
+        $this->assertSame($u->id, $korea['leaders'][0]['user_key']);
+        $this->assertSame($v->id, $france['leaders'][0]['user_key']);
+        $this->assertSame(['U excluded: already leads Korea'], $france['notes']);
+
+        $all = array_merge(...array_values($this->factionLeaderKeys($payload)));
+        $this->assertSame($all, array_values(array_unique($all)), 'no user leads two faction cards');
+    }
+
+    // FR-015
+    public function test_faction_group_override_unaffected(): void
+    {
+        [$u, $v] = $this->seedFactionConflict();
+        $admin = $this->makeUser('Admin');
+        LadderEventAwardResult::create([
+            'ladder_event_id' => $this->event->id, 'award_key' => 'faction_france', 'kind' => 'override',
+            'user_id' => $u->id, 'note' => 'organiser', 'set_by' => $admin->id,
+        ]);
+
+        $payload = $this->service->compute($this->event, Carbon::parse('2026-12-20', 'UTC'));
+
+        $france = $this->card($payload, 'faction_france');
+        $this->assertSame($u->id, $france['result']['user_key']);
+        $this->assertSame($v->id, $france['leaders'][0]['user_key']);
+        $this->assertSame($u->id, $this->card($payload, 'faction_korea')['leaders'][0]['user_key']);
+    }
+
+    // NFR-003
+    public function test_faction_group_payload_shape_unchanged(): void
+    {
+        $this->seedFactionConflict();
+        $payload = $this->service->compute($this->event, Carbon::parse('2026-12-20', 'UTC'));
+
+        $a = array_keys($this->card($payload, 'faction_france'));
+        $b = array_keys($this->card($payload, 'most_wins'));
+        sort($a);
+        sort($b);
+        $this->assertSame($b, $a);
+    }
+
+    // NFR-002
+    public function test_faction_group_adds_no_queries(): void
+    {
+        $this->seedFactionConflict();
+        $now = Carbon::parse('2026-12-20', 'UTC');
+
+        DB::enableQueryLog();
+        $this->service->compute($this->event, $now);
+        $with = count(DB::getQueryLog());
+        DB::flushQueryLog();
+
+        $cfg = config('ladder_events');
+        foreach ($cfg['ra2-2v2-holiday-2026']['awards'] as $i => $a)
+        {
+            unset($cfg['ra2-2v2-holiday-2026']['awards'][$i]['exclusive_group']);
+        }
+        config(['ladder_events' => $cfg]);
+        $this->service->compute($this->event, $now);
+        $without = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        $this->assertSame($without, $with);
+    }
+
+    // FR-017
+    public function test_finalised_payload_not_recomputed_under_group_rule(): void
+    {
+        [$u] = $this->seedFactionConflict();
+        $admin = $this->makeUser('Admin');
+
+        $this->travelTo(Carbon::parse('2027-02-03', 'UTC'));
+        $this->service->finalise($this->event, $admin);
+        $frozen = $this->service->payloadFor($this->event->fresh());
+
+        [$x, $y] = [$this->makeUser('P'), $this->makeUser('Q')];
+        for ($i = 0; $i < 4; $i++)
+        {
+            $this->addGame([[$u, 1], $x], [$y, $this->makeUser('R' . $i)], ['at' => '2027-01-10 10:0' . $i . ':00']);
+        }
+        $this->service->compute($this->event->fresh());
+
+        $this->assertSame($frozen, $this->service->payloadFor($this->event->fresh()));
+    }
 }

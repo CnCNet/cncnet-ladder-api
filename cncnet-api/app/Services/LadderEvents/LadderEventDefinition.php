@@ -160,6 +160,33 @@ final class LadderEventDefinition
             }
         }
 
+        // Exclusive groups (faction-award-exclusivity FR-003 to FR-005)
+        $groupCounts = [];
+        foreach ($awards as $a)
+        {
+            if ($a->exclusiveGroup === null)
+            {
+                continue;
+            }
+            if (trim($a->exclusiveGroup) === '')
+            {
+                $errors[] = "award '{$a->key}' exclusive_group must be a non-empty string";
+                continue;
+            }
+            if ($a->exclusiveWith !== null)
+            {
+                $errors[] = "award '{$a->key}' cannot have both exclusive_with and exclusive_group";
+            }
+            $groupCounts[$a->exclusiveGroup] = ($groupCounts[$a->exclusiveGroup] ?? 0) + 1;
+        }
+        foreach ($groupCounts as $group => $count)
+        {
+            if ($count < 2)
+            {
+                $errors[] = "exclusive_group '$group' must have at least two awards";
+            }
+        }
+
         if (count(array_filter($awards, fn ($a) => $a->type === AwardDefinition::TYPE_STANDINGS)) > 1)
         {
             $errors[] = 'only one standings award is allowed';
@@ -218,6 +245,20 @@ final class LadderEventDefinition
     public function cardAwards(): array
     {
         return array_values(array_filter($this->awards, fn ($a) => $a->type !== AwardDefinition::TYPE_STANDINGS));
+    }
+
+    /** @return array<string, string[]> exclusive group name => award keys in config order */
+    public function exclusiveGroups(): array
+    {
+        $groups = [];
+        foreach ($this->awards as $a)
+        {
+            if ($a->exclusiveGroup !== null)
+            {
+                $groups[$a->exclusiveGroup][] = $a->key;
+            }
+        }
+        return $groups;
     }
 
     public function award(string $key): ?AwardDefinition

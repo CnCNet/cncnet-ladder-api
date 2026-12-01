@@ -186,7 +186,7 @@ class LadderEventService
         $urls = $this->profileUrls($ctx->facts, $historiesById, $def->ladder);
         $gameUrls = $this->gameUrls($results->pluck('game_id')->filter()->all(), $def->ladder);
 
-        // Rank, then cross-award exclusivity (FR-018)
+        // Rank, then cross-award exclusivity (FR-018 pairs, exclusive groups)
         $ranked = [];
         $awardsByKey = [];
         foreach ($def->cardAwards() as $award)
@@ -195,6 +195,11 @@ class LadderEventService
             $ranked[$award->key] = $award->type === AwardDefinition::TYPE_MANUAL ? [] : $this->resolver->rank($raw[$award->key], $names);
         }
         [$ranked, $notes] = $this->resolver->applyExclusivity($ranked, $awardsByKey);
+        [$ranked, $groupNotes] = $this->resolver->applyGroupExclusivity($ranked, $awardsByKey);
+        foreach ($groupNotes as $key => $list)
+        {
+            $notes[$key] = array_merge($notes[$key] ?? [], $list);
+        }
 
         $resultFor = function (string $awardKey, string $kind) use ($results, $resultKeys, $names, $gameUrls) {
             $res = $results->first(fn ($r) => $r->award_key === $awardKey && $r->kind === $kind);
