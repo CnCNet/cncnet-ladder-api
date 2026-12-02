@@ -117,7 +117,7 @@ trait EventFixtures
      * Record one 2v2 game. $teamA wins unless opts['draw'].
      * Each side entry is a User, or [User, country] to set stats2.cty.
      * Options: at (UTC string), history, valid, best_report, draw, duration, spectators (User[]),
-     *          team_a_label / team_b_label (null for a NULL team), qm (array of user id => ['live'=>bool,'observer'=>bool])
+     *          team_a_label / team_b_label (null for a NULL team), qm (array of user id => ['live'=>bool,'youtube'=>bool,'observer'=>bool])
      */
     protected function addGame(array $teamA, array $teamB, array $opts = []): int
     {
@@ -186,6 +186,7 @@ trait EventFixtures
                 'qm_match_id' => $qmMatchId,
                 'is_observer' => $q['observer'] ?? false,
                 'twitch_live_at_start' => $q['live'] ?? false,
+                'youtube_live_at_start' => $q['youtube'] ?? false,
                 'created_at' => $at, 'updated_at' => $at,
             ]);
         }

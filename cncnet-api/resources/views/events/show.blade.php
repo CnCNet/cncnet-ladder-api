@@ -143,7 +143,7 @@
                                     <div class="mb-2">
                                         @if ($card['estimated'])
                                             <span class="event-tag" data-bs-toggle="tooltip"
-                                                  title="Estimated: only QM games are counted, live status is checked at match start, and a Twitch profile must be set on your ladder account.">estimated*</span>
+                                                  title="Estimated: only QM games are counted, live status is checked at match start, and a Twitch profile must be set on your ladder account, or you must be an approved YouTube streamer.">estimated*</span>
                                         @endif
                                         @if ($card['type'] === 'manual' && !empty($card['selector']))
                                             <span class="event-tag">selected by {{ $card['selector'] }}</span>
@@ -215,6 +215,7 @@
             <p class="small text-muted mt-5" id="streaming-footnote">
                 * Streaming hours are estimated: only QM games are counted, a player's live status is checked when the match starts,
                 and it requires a Twitch profile set on the ladder account before queueing.
+                Approved YouTube streamers are counted for games they play.
                 Holiday days run 00:00–23:59 UTC. Players are shown by account, so alts and renamed players are combined.
             </p>
         </div>

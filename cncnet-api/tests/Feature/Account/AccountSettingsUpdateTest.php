@@ -147,6 +147,17 @@ class AccountSettingsUpdateTest extends TestCase
         $this->assertFalse((bool) $this->settingsOf($user)->is_anonymous);
     }
 
+    public function test_social_tab_cannot_set_streams_on_youtube_flag(): void
+    {
+        $user = $this->makeUser('NoFlag', null, ['youtube_profile' => 'yt']);
+        $this->makeSettings($user);
+        $this->assertFalse((bool) $user->streams_on_youtube);
+
+        $this->save($user, ['youtube_profile' => 'yt', 'streams_on_youtube' => '1'], 'social');
+
+        $this->assertFalse((bool) $user->fresh()->streams_on_youtube);
+    }
+
     // FR-015, FR-026
     public function test_discord_in_use_is_rejected_and_nothing_saved(): void
     {

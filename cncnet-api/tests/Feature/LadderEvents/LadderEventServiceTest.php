@@ -239,6 +239,62 @@ class LadderEventServiceTest extends TestCase
         $this->assertSame('hours', $see['unit']);
     }
 
+    private function letMeSeeValue(array $payload, string $name): ?float
+    {
+        foreach ($this->card($payload, 'let_me_see')['leaders'] as $leader)
+        {
+            if ($leader['name'] === $name)
+            {
+                return (float) $leader['value'];
+            }
+        }
+        return null;
+    }
+
+    public function test_youtube_live_games_add_up_in_let_me_see_hours(): void
+    {
+        $u = $this->makeUser('Yt');
+        $this->addGame([$u, $this->makeUser('A')], [$this->makeUser('B'), $this->makeUser('C')], ['duration' => 3600, 'qm' => [$u->id => ['youtube' => true]]]);
+        $this->addGame([$u, $this->makeUser('D')], [$this->makeUser('E'), $this->makeUser('F')], ['duration' => 1800, 'qm' => [$u->id => ['youtube' => true]]]);
+
+        $payload = $this->service->compute($this->event, Carbon::parse('2027-01-21', 'UTC'));
+
+        $this->assertSame(1.5, $this->letMeSeeValue($payload, 'Yt'));
+    }
+
+    public function test_row_with_both_markers_is_counted_once_in_let_me_see(): void
+    {
+        $u = $this->makeUser('Both');
+        $this->addGame([$u, $this->makeUser('A')], [$this->makeUser('B'), $this->makeUser('C')], ['duration' => 1800, 'qm' => [$u->id => ['live' => true, 'youtube' => true]]]);
+
+        $payload = $this->service->compute($this->event, Carbon::parse('2027-01-21', 'UTC'));
+
+        $this->assertSame(0.5, $this->letMeSeeValue($payload, 'Both'));
+    }
+
+    public function test_alt_youtube_hours_are_credited_to_primary_user(): void
+    {
+        $primary = $this->makeUser('Prim');
+        $alt = $this->makeUser('Alt', ['primary' => $primary->id]);
+        $this->addGame([$alt, $this->makeUser('A')], [$this->makeUser('B'), $this->makeUser('C')], ['duration' => 3600, 'qm' => [$alt->id => ['youtube' => true]]]);
+
+        $payload = $this->service->compute($this->event, Carbon::parse('2027-01-21', 'UTC'));
+
+        $this->assertSame(1.0, $this->letMeSeeValue($payload, 'Prim'));
+        $this->assertNull($this->letMeSeeValue($payload, 'Alt'));
+    }
+
+    public function test_flagged_user_without_youtube_profile_is_still_credited(): void
+    {
+        $u = $this->makeUser('NoProfile');
+        DB::table('users')->where('id', $u->id)->update(['streams_on_youtube' => true, 'youtube_profile' => null]);
+        $this->addGame([$u, $this->makeUser('A')], [$this->makeUser('B'), $this->makeUser('C')], ['duration' => 7200, 'qm' => [$u->id => ['youtube' => true]]]);
+
+        $payload = $this->service->compute($this->event, Carbon::parse('2027-01-21', 'UTC'));
+
+        $this->assertSame(2.0, $this->letMeSeeValue($payload, 'NoProfile'));
+    }
+
     /** U wins 3 as Korea (1) and 2 as France (2); V wins 1 as France. */
     private function seedFactionConflict(): array
     {
