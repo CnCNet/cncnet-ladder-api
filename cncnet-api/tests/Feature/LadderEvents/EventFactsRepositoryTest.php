@@ -5,6 +5,7 @@ namespace Tests\Feature\LadderEvents;
 use App\Services\LadderEvents\EventFactsRepository;
 use App\Services\LadderEvents\GameFact;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class EventFactsRepositoryTest extends TestCase
@@ -161,6 +162,59 @@ class EventFactsRepositoryTest extends TestCase
         $this->assertSame([1200, 600], $u1Facts->pluck('duration')->values()->all());
         $this->assertCount(0, $facts->filter(fn ($f) => $f->userKey === $u2->id));
         $this->assertTrue($facts->firstWhere('userKey', $obs->id)->isObserver);
+    }
+
+    public function test_stream_facts_include_youtube_rows_and_exclude_unflagged_rows(): void
+    {
+        [$u, $v, $w] = [$this->makeUser('U'), $this->makeUser('V'), $this->makeUser('W')];
+        $o1 = $this->makeUser('O1');
+        $o2 = $this->makeUser('O2');
+
+        $this->addGame([$u, $o1], [$o2, $this->makeUser('P1')], ['duration' => 1200, 'qm' => [$u->id => ['youtube' => true]]]);
+        $this->addGame([$v, $o1], [$o2, $this->makeUser('P2')], ['duration' => 600, 'qm' => [$v->id => ['live' => true]]]);
+        $this->addGame([$w, $o1], [$o2, $this->makeUser('P3')], ['duration' => 900, 'qm' => [$w->id => []]]);
+
+        $facts = $this->repo->streamFacts($this->ladder->id, $this->historyIds());
+
+        $uFacts = $facts->where('userKey', $u->id)->values();
+        $this->assertCount(1, $uFacts);
+        $this->assertSame(1200, $uFacts[0]->duration);
+        $this->assertFalse($uFacts[0]->isObserver);
+        $this->assertSame([600], $facts->where('userKey', $v->id)->pluck('duration')->values()->all());
+        $this->assertCount(0, $facts->where('userKey', $w->id));
+    }
+
+    public function test_row_with_both_twitch_and_youtube_markers_yields_one_fact(): void
+    {
+        $u = $this->makeUser('U');
+        $this->addGame([$u, $this->makeUser('A')], [$this->makeUser('B'), $this->makeUser('C')], [
+            'duration' => 1800, 'qm' => [$u->id => ['live' => true, 'youtube' => true]],
+        ]);
+
+        $facts = $this->repo->streamFacts($this->ladder->id, $this->historyIds())->where('userKey', $u->id);
+
+        $this->assertCount(1, $facts);
+        $this->assertSame(1800, $facts->first()->duration);
+    }
+
+    public function test_stream_facts_run_one_query_regardless_of_game_count(): void
+    {
+        $u = $this->makeUser('U');
+        $others = [$this->makeUser('A'), $this->makeUser('B'), $this->makeUser('C')];
+        $this->addGame([$u, $others[0]], [$others[1], $others[2]], ['qm' => [$u->id => ['youtube' => true]]]);
+
+        DB::enableQueryLog();
+        $this->repo->streamFacts($this->ladder->id, $this->historyIds());
+        $this->assertCount(1, DB::getQueryLog());
+
+        for ($i = 0; $i < 19; $i++)
+        {
+            $this->addGame([$u, $others[0]], [$others[1], $others[2]], ['qm' => [$u->id => ['youtube' => true]]]);
+        }
+        DB::flushQueryLog();
+        $this->repo->streamFacts($this->ladder->id, $this->historyIds());
+        $this->assertCount(1, DB::getQueryLog());
+        DB::disableQueryLog();
     }
 
     // FR-003 (T-09)

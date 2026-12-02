@@ -3,7 +3,7 @@
 namespace App\Services\LadderEvents;
 
 /**
- * One QM game a user streamed (twitch_live_at_start = 1), FR-016.
+ * One QM game a user streamed (twitch_live_at_start = 1 or youtube_live_at_start = 1), FR-016.
  */
 final class StreamFact
 {

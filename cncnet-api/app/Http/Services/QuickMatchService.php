@@ -141,6 +141,10 @@ class QuickMatchService
             $qmPlayer->twitch_live_at_start = false;
         }
 
+        // Organiser-approved YouTube streamers count as live for every game they play (not observe)
+        $qmPlayer->youtube_live_at_start = !($qmPlayer->is_observer ?? false)
+            && (bool) $player->user?->streams_on_youtube;
+
         $qmPlayer->save();
         return $qmPlayer;
     }
@@ -1512,6 +1516,7 @@ class QuickMatchService
 
             // Set match player attributes
             $qmObserver->is_observer = true;
+            $qmObserver->youtube_live_at_start = false;
             $qmObserver->team = 'observer';
             $qmObserver->color = $colors++;
             $qmObserver->location = -1;

@@ -18,11 +18,13 @@ class QmMatchPlayer extends Model
         'actual_side',
         'location',
         'client_version',
-        'twitch_live_at_start'
+        'twitch_live_at_start',
+        'youtube_live_at_start'
     ];
 
     protected $casts = [
         'twitch_live_at_start' => 'boolean',
+        'youtube_live_at_start' => 'boolean',
         'is_observer' => 'boolean',
         'waiting' => 'boolean'
     ];
@@ -36,6 +38,11 @@ class QmMatchPlayer extends Model
             $this->_map_side_array = explode(',', $this->mapSides->value);
         }
         return $this->_map_side_array;
+    }
+
+    public function isLiveAtStart(): bool
+    {
+        return (bool) $this->twitch_live_at_start || (bool) $this->youtube_live_at_start;
     }
 
     public function isObserver()
