@@ -97,6 +97,16 @@ class EventEndpointsTest extends TestCase
         $this->assertStringNotContainsString('HCKiD', $json, 'name hidden when alias set');
     }
 
+    public function test_web_page_mentions_approved_youtube_streamers_in_tooltip_and_footnote(): void
+    {
+        $this->seedAndCompute();
+
+        $html = $this->get('/events/' . self::SLUG)->assertOk()->getContent();
+
+        $this->assertStringContainsString('or you must be an approved YouTube streamer', $html);
+        $this->assertMatchesRegularExpression('/id="streaming-footnote".*?Approved YouTube streamers/s', $html);
+    }
+
     // FR-026, FR-003, FR-019, FR-020, FR-021
     public function test_web_page_renders_sections_and_cards(): void
     {

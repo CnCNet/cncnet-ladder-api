@@ -186,7 +186,7 @@ class EventFactsRepository
     }
 
     /**
-     * Query 3: streamed QM games (FR-016). Requires best_report but not valid.
+     * Query 3: streamed QM games (Twitch-live or YouTube-flagged rows, FR-016). Requires best_report but not valid.
      *
      * @param int[] $historyIds
      * @return Collection<int, StreamFact>
@@ -202,7 +202,10 @@ class EventFactsRepository
             ->join('players', 'players.id', '=', 'qm_match_players.player_id')
             ->join('users', 'users.id', '=', 'players.user_id')
             ->where('qm_match_players.ladder_id', '=', $ladderId)
-            ->where('qm_match_players.twitch_live_at_start', '=', true)
+            ->where(function ($q) {
+                $q->where('qm_match_players.twitch_live_at_start', '=', true)
+                    ->orWhere('qm_match_players.youtube_live_at_start', '=', true);
+            })
             ->whereIn('games.ladder_history_id', $historyIds)
             ->orderBy('games.id')
             ->orderBy('qm_match_players.id')

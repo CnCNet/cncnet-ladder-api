@@ -132,7 +132,7 @@ class ApiQuickMatchController extends Controller
                     'recent_spawned_matches.players',
                     'recent_spawned_matches.players.clan:id,short',
                     'recent_spawned_matches.players.player:id,user_id,username',
-                    'recent_spawned_matches.players.player.user:id,twitch_profile',
+                    'recent_spawned_matches.players.player.user:id,twitch_profile,youtube_profile',
                     'recent_spawned_matches.map',
                 ])
                 ->get();
@@ -155,7 +155,7 @@ class ApiQuickMatchController extends Controller
                     'recent_spawned_matches.players',
                     'recent_spawned_matches.players.clan:id,short',
                     'recent_spawned_matches.players.player:id,user_id,username',
-                    'recent_spawned_matches.players.player.user:id,twitch_profile',
+                    'recent_spawned_matches.players.player.user:id,twitch_profile,youtube_profile',
                     'recent_spawned_matches.map',
                 ])
                 ->first();
@@ -298,7 +298,7 @@ class ApiQuickMatchController extends Controller
             ->map(function ($qmPlayer, $index) use ($sides, $showRealNames)
             {
                 // Show real name if globally unmasked OR observer OR player is streaming
-                $useRealName = $showRealNames || $qmPlayer->isObserver() || ($qmPlayer->twitch_live_at_start ?? false);
+                $useRealName = $showRealNames || $qmPlayer->isObserver() || $qmPlayer->isLiveAtStart();
                 $faction = $qmPlayer->isObserver() ? "Observer" : ($sides[$qmPlayer->actual_side] ?? '');
 
                 return [
@@ -307,7 +307,9 @@ class ApiQuickMatchController extends Controller
                     "playerColor" => $qmPlayer->color,
                     "playerTeam" => $qmPlayer->team,
                     "twitchProfile" => $qmPlayer->player?->user?->twitch_profile,
-                    "twitchLiveAtStart" => $qmPlayer->twitch_live_at_start ?? false
+                    "twitchLiveAtStart" => $qmPlayer->twitch_live_at_start ?? false,
+                    "youtubeProfile" => $qmPlayer->player?->user?->getYouTubeProfile(),
+                    "liveAtStart" => $qmPlayer->isLiveAtStart(),
                 ];
             })
             ->all();
@@ -322,7 +324,7 @@ class ApiQuickMatchController extends Controller
             ->map(function ($qmPlayer, $index) use ($sides, $showRealNames)
             {
                 // Show real name if globally unmasked OR observer OR player is streaming
-                $useRealName = $showRealNames || $qmPlayer->team === "observer" || ($qmPlayer->twitch_live_at_start ?? false);
+                $useRealName = $showRealNames || $qmPlayer->team === "observer" || $qmPlayer->isLiveAtStart();
                 $faction = $qmPlayer->team === "observer" ? "Observer" : $sides[$qmPlayer->actual_side] ?? '';
                 return [
                     "teamId" => $qmPlayer->team,
@@ -330,7 +332,9 @@ class ApiQuickMatchController extends Controller
                     "playerFaction" => $faction,
                     "playerColor" => $qmPlayer->color,
                     "twitchProfile" => $qmPlayer->player->user->twitch_profile,
-                    "twitchLiveAtStart" => $qmPlayer->twitch_live_at_start ?? false
+                    "twitchLiveAtStart" => $qmPlayer->twitch_live_at_start ?? false,
+                    "youtubeProfile" => $qmPlayer->player?->user?->getYouTubeProfile(),
+                    "liveAtStart" => $qmPlayer->isLiveAtStart(),
                 ];
             })
             ->all();

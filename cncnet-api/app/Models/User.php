@@ -46,6 +46,10 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
 
     protected $hidden = ['password', 'remember_token'];
 
+    protected $casts = [
+        'streams_on_youtube' => 'boolean',
+    ];
+
     public function isAdmin()
     {
         return in_array($this->group, [self::God, self::Admin]);
