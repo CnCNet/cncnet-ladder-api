@@ -308,7 +308,7 @@ class ApiQuickMatchController extends Controller
                     "playerTeam" => $qmPlayer->team,
                     "twitchProfile" => $qmPlayer->player?->user?->twitch_profile,
                     "twitchLiveAtStart" => $qmPlayer->twitch_live_at_start ?? false,
-                    "youtubeProfile" => $qmPlayer->player?->user?->getYouTubeProfile(),
+                    "youtubeProfile" => $qmPlayer->player?->user?->youtube_profile,
                     "liveAtStart" => $qmPlayer->isLiveAtStart(),
                 ];
             })
@@ -333,7 +333,7 @@ class ApiQuickMatchController extends Controller
                     "playerColor" => $qmPlayer->color,
                     "twitchProfile" => $qmPlayer->player->user->twitch_profile,
                     "twitchLiveAtStart" => $qmPlayer->twitch_live_at_start ?? false,
-                    "youtubeProfile" => $qmPlayer->player?->user?->getYouTubeProfile(),
+                    "youtubeProfile" => $qmPlayer->player?->user?->youtube_profile,
                     "liveAtStart" => $qmPlayer->isLiveAtStart(),
                 ];
             })
