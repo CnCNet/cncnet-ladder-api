@@ -19,7 +19,7 @@
         'pending_final' => 'Awaiting final results',
         'final' => 'Final',
     ];
-    $statusClass = ['upcoming' => 'bg-secondary', 'live' => 'bg-success', 'pending_final' => 'bg-warning text-dark', 'final' => 'bg-primary'];
+    $statusClass = ['upcoming' => 'is-upcoming', 'live' => '', 'pending_final' => 'is-pending', 'final' => 'is-final'];
     $medals = [1 => '🥇', 2 => '🥈', 3 => '🥉'];
     $months = $payload['months'] ?? [];
 @endphp
@@ -39,7 +39,7 @@
 
             {{-- Header --}}
             <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
-                <span class="badge fs-6 {{ $statusClass[$payload['status']] ?? 'bg-secondary' }}" data-event-status="{{ $payload['status'] }}">
+                <span class="event-status-badge {{ $statusClass[$payload['status']] ?? 'is-upcoming' }}" data-event-status="{{ $payload['status'] }}">
                     {{ $statusLabels[$payload['status']] ?? $payload['status'] }}
                 </span>
                 @if ($previewAt ?? null)
@@ -142,19 +142,19 @@
 
                                     <div class="mb-2">
                                         @if ($card['estimated'])
-                                            <span class="badge bg-info text-dark" data-bs-toggle="tooltip"
+                                            <span class="event-tag" data-bs-toggle="tooltip"
                                                   title="Estimated: only QM games are counted, live status is checked at match start, and a Twitch profile must be set on your ladder account.">estimated*</span>
                                         @endif
                                         @if ($card['type'] === 'manual' && !empty($card['selector']))
-                                            <span class="badge bg-secondary">selected by {{ $card['selector'] }}</span>
+                                            <span class="event-tag">selected by {{ $card['selector'] }}</span>
                                         @elseif ($card['type'] === 'manual' && !empty($card['decided_by']))
-                                            <span class="badge bg-secondary">{{ $card['decided_by'] }}</span>
+                                            <span class="event-tag">{{ $card['decided_by'] }}</span>
                                         @endif
                                         @if ($result && $result['kind'] === 'override')
-                                            <span class="badge bg-warning text-dark">set by organisers</span>
+                                            <span class="event-status-badge is-pending">set by organisers</span>
                                         @endif
                                         @if ($card['status'] === 'final')
-                                            <span class="badge bg-primary">Final</span>
+                                            <span class="event-status-badge is-final">Final</span>
                                         @endif
                                     </div>
 
