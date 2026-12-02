@@ -89,13 +89,13 @@ class ActiveMatchesTest extends TestCase
         $this->assertMatchesRegularExpression('/^Player\d+$/', $players[1]['playerName']);
     }
 
-    public function test_youtube_profile_is_full_url_or_null(): void
+    public function test_youtube_profile_is_raw_handle_or_null(): void
     {
         $this->spawnMatch(Ladder::ONE_VS_ONE, 2, [], [1 => ['youtube_profile' => '@KirovReporting']]);
 
         $players = $this->fetchPlayers();
 
-        $this->assertSame('https://youtube.com/@KirovReporting', $players[0]['youtubeProfile']);
+        $this->assertSame('@KirovReporting', $players[0]['youtubeProfile']);
         $this->assertNull($players[1]['youtubeProfile']);
     }
 
@@ -105,7 +105,7 @@ class ActiveMatchesTest extends TestCase
 
         $players = collect($this->fetchPlayers());
 
-        $this->assertSame(1, $players->where('youtubeProfile', 'https://youtube.com/@KirovReporting')->count());
+        $this->assertSame(1, $players->where('youtubeProfile', '@KirovReporting')->count());
         $this->assertSame(3, $players->whereNull('youtubeProfile')->count());
     }
 
