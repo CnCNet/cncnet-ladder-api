@@ -133,7 +133,10 @@
                                             @endif
                                             {{ $card['title'] }}
                                         </h5>
-                                        <span class="badge bg-success ms-2">{{ implode(' / ', array_map($money, $card['prizes'])) }}</span>
+                                        <span class="prize-badge ms-2">
+                                            <span class="material-symbols-outlined" aria-hidden="true">payments</span>
+                                            {{ implode(' / ', array_map($money, $card['prizes'])) }}
+                                        </span>
                                     </div>
                                     <p class="card-text small text-muted mb-2">{{ $card['description'] }}</p>
 

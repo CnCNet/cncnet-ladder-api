@@ -1,0 +1,26 @@
+// Event page (events/show.blade.php)
+
+// Prize badge on award cards: same look as .btn-secondary ("Popular Times" etc.)
+// so it stays readable; the old badge bg-success put white text on neon green.
+.ladder-event .prize-badge
+{
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-shrink: 0;
+    background: #00ffd007;
+    border: 2px solid $secondary;
+    border-radius: $btn-border-radius;
+    color: $secondary;
+    font-size: 0.85rem;
+    font-weight: 800;
+    line-height: 1;
+    padding: 0.35rem 0.6rem;
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+
+    .material-symbols-outlined
+    {
+        font-size: 1.05rem;
+    }
+}
