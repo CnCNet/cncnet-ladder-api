@@ -24,3 +24,59 @@
         font-size: 1.05rem;
     }
 }
+
+// Status pill: same look as the navbar LIVE badge (.navbar .live-count-badge),
+// without its superscript offset; inline-flex so it sits next to card tags.
+.ladder-event .event-status-badge
+{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    min-width: 30px;
+    height: 20px;
+    background: #00ab1e;
+    color: white;
+    font-weight: 800;
+    border-radius: 11px;
+    font-size: 10px;
+    text-align: center;
+    text-transform: uppercase;
+    white-space: nowrap;
+
+    // longer labels ("Awaiting final results") grow instead of overflowing 30px
+    &.is-upcoming,
+    &.is-pending,
+    &.is-final
+    {
+        padding: 0 0.55rem;
+    }
+
+    &.is-upcoming { background: #141414; color: #b1b1b1; } // .badge-secondary
+    &.is-pending  { background: $tertiary; color: #000; }
+    &.is-final    { background: $primary;  color: #000; }
+}
+
+// Info tags ("community vote", "selected by …", "estimated*"):
+// same look as .btn-outline-primary ("Ladder Account Settings"), scaled down.
+.ladder-event .event-tag
+{
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    background: transparent;
+    border: 2px solid $primary;
+    border-radius: $btn-border-radius;
+    color: $primary;
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1;
+    padding: 0.3rem 0.55rem;
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+
+    &[data-bs-toggle]
+    {
+        cursor: help;
+    }
+}
