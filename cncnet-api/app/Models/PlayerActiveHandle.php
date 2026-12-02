@@ -79,6 +79,21 @@ class PlayerActiveHandle extends Model
         return $hasActiveHandles;
     }
 
+    /**
+     * Query for the user's active handles on one ladder in a date range, with the player's username.
+     */
+    public static function getUserActiveHandlesOnLadder($userId, $ladderId, $dateStart, $dateEnd)
+    {
+        return PlayerActiveHandle::join('players', 'players.id', '=', 'player_active_handles.player_id')
+            ->where('player_active_handles.user_id', $userId)
+            ->where('player_active_handles.ladder_id', $ladderId)
+            ->where('players.ladder_id', $ladderId)
+            ->where('player_active_handles.created_at', '>=', $dateStart)
+            ->where('player_active_handles.created_at', '<=', $dateEnd)
+            ->orderBy('player_active_handles.created_at', 'DESC')
+            ->select('player_active_handles.player_id', 'players.username');
+    }
+
     public static function getUserActiveHandleCount(
         $userId,
         $ladderId,

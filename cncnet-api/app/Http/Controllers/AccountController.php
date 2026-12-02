@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\DataTransferObjects\PlayerActivationResult;
 use App\Http\Services\LadderService;
 use App\Http\Services\PlayerService;
 use App\Models\EmailVerification;
 use App\Models\PlayerActiveHandle;
 use App\Models\User;
 use App\Rules\EmojiString;
-use Carbon\Carbon;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -222,7 +222,6 @@ class AccountController extends Controller
 
         $user = \Auth::user();
         $ladder = \App\Models\Ladder::where("abbreviation", $ladderAbbrev)->first();
-        $maxActivePlayersAllowed = $ladder->qmLadderRules->max_active_players;
 
         if ($user == null || $ladder == null)
         {
@@ -243,58 +242,24 @@ class AccountController extends Controller
             return;
         }
 
-        $date = Carbon::now();
-        $startOfMonth = $date->startOfMonth()->toDateTimeString();
-        $endOfMonth = $date->endOfMonth()->toDateTimeString();
-
-        // Get the player thats being requested to change
-        $activeHandle = PlayerActiveHandle::getPlayerActiveHandle($player->id, $ladder->id, $startOfMonth, $endOfMonth);
-
-        //get count of how many games this user has played
-        $hasActiveHandlesGamesPlayed = PlayerActiveHandle::getUserActiveHandleGamesPlayedCount($activeHandle, $startOfMonth, $endOfMonth);
-
-        //allowed to remove the active handle if no games have been played yet
-        if ($activeHandle != null && $hasActiveHandlesGamesPlayed < 1)
+        $result = (new PlayerService())->toggleActiveHandle($player, $ladder);
+        switch ($result->status)
         {
-            $activeHandle->delete();
-
-            $request->session()->flash('success', $player->username . ' is now inactive');
-            return redirect()->back();
+            case PlayerActivationResult::DEACTIVATED:
+                $request->session()->flash('success', $player->username . ' is now inactive');
+                break;
+            case PlayerActivationResult::HAS_GAMES:
+                $request->session()->flash('error', "Unable to deactive player $player->username because $player->username has played games this month already.");
+                break;
+            case PlayerActivationResult::LIMIT_REACHED:
+                $request->session()->flash('error', "You already have an active user, deactivate that user to activate another. The maximum amount of active players is $result->limit");
+                break;
+            default: // ACTIVATED, ALREADY_ACTIVE
+                $request->session()->flash('success', $player->username . ' is now active on the ladder. You can now play in Ranked Matches!');
+                break;
         }
-        else if ($activeHandle != null && $hasActiveHandlesGamesPlayed > 0)
-        {
-            $request->session()->flash('error', "Unable to deactive player $player->username because $player->username has played games this month already.");
 
-            return redirect()->back();
-        }
-        else
-        {
-
-            // Check if there are active handles within this month
-            $activeHandles = PlayerActiveHandle::getUserActiveHandles($user->id, $startOfMonth, $endOfMonth)->where('ladder_id', $ladder->id)->get();
-
-            //filter out any whose ladder_id does not match
-            $activeHandles = $activeHandles->filter(function ($tempHandle) use (&$ladder)
-            {
-                return $tempHandle->ladder_id == $ladder->id && $tempHandle->player->ladder_id == $ladder->id;
-            });
-
-            if ($activeHandles->count() >= $maxActivePlayersAllowed)
-            {
-                $request->session()->flash('error', "You already have an active user, deactivate that user to activate another. The maximum amount of active players is $maxActivePlayersAllowed");
-
-                return redirect()->back();
-            }
-
-            $activeHandle = PlayerActiveHandle::setPlayerActiveHandle($ladder->id, $player->id, $user->id);
-
-            $request->session()->flash('success', $player->username . ' is now active on the ladder. You can now play in Ranked Matches!');
-            return redirect()->back();
-
-
-            $request->session()->flash('error', $player->username . ' is still active for this month');
-            return redirect()->back();
-        }
+        return redirect()->back();
     }
 
     public function getNewVerification(Request $request)

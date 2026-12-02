@@ -56,7 +56,7 @@ trait EventFixtures
     }
 
     /**
-     * Create a user and one player for them. Options: alias, primary (users.id), is_bot, group (string)
+     * Create a user and one player for them. Options: id (force users.id), alias, primary (users.id), is_bot, group (string)
      */
     protected function makeUser(string $name, array $opts = []): User
     {
@@ -65,6 +65,10 @@ trait EventFixtures
         $user->email = strtolower($name) . '-' . uniqid() . '@test.com';
         $user->password = 'x';
         $user->alias = $opts['alias'] ?? $name;
+        if (isset($opts['id']))
+        {
+            $user->id = $opts['id'];
+        }
         $user->save();
 
         if (isset($opts['primary']))

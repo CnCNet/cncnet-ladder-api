@@ -15,7 +15,7 @@ final class AwardDefinition
     const TYPES = [self::TYPE_STANDINGS, self::TYPE_COUNT, self::TYPE_STREAMING, self::TYPE_MANUAL];
     const METRICS = ['games', 'wins'];
     const ROLES = ['player', 'observer'];
-    const COUNT_FILTERS = ['days', 'faction', 'opponent_group', 'partner_group', 'partner_outside_top'];
+    const COUNT_FILTERS = ['days', 'faction', 'opponent_group', 'partner_group', 'partner_outside_top', 'exclude_group'];
     const STREAMING_FILTERS = ['days'];
 
     /**
@@ -38,6 +38,7 @@ final class AwardDefinition
         public readonly ?string $decidedBy = null,
         public readonly ?string $exclusiveWith = null,
         public readonly bool $exclusiveWinsTies = false,
+        public readonly ?string $exclusiveGroup = null,
     ) {
     }
 
@@ -58,6 +59,7 @@ final class AwardDefinition
             decidedBy: $a['decided_by'] ?? null,
             exclusiveWith: $a['exclusive_with'] ?? null,
             exclusiveWinsTies: (bool) ($a['exclusive_wins_ties'] ?? false),
+            exclusiveGroup: isset($a['exclusive_group']) ? (string) $a['exclusive_group'] : null,
         );
     }
 
@@ -71,7 +73,7 @@ final class AwardDefinition
     public function referencedGroups(): array
     {
         $groups = [];
-        foreach (['opponent_group', 'partner_group'] as $f)
+        foreach (['opponent_group', 'partner_group', 'exclude_group'] as $f)
         {
             if (isset($this->filters[$f]))
             {

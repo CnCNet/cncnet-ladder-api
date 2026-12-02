@@ -25,12 +25,12 @@ class Player extends Model
 
         if ($history == null)
         {
-            $result = $this->playerGames()->where('won', true)->count();
+            $result = $this->playerGames()->where('player_game_reports.spectator', false)->where('won', true)->count();
         }
         else
         {
             // use points > 0, not won=true, because if a game DC'd 'won' might still be false
-            $result = $this->playerGames()->where('points', '>', 0)->where('ladder_history_id', $history->id)->count();
+            $result = $this->playerGames()->where('player_game_reports.spectator', false)->where('points', '>', 0)->where('ladder_history_id', $history->id)->count();
         }
         return $result;
     }
@@ -95,11 +95,11 @@ class Player extends Model
 
         if ($history == null)
         {
-            $result = $this->playerGames()->count();
+            $result = $this->playerGames()->where('player_game_reports.spectator', false)->count();
         }
         else
         {
-            $result = $this->playerGames()->where('ladder_history_id', $history->id)->count();
+            $result = $this->playerGames()->where('player_game_reports.spectator', false)->where('ladder_history_id', $history->id)->count();
         }
         return $result;
     }
@@ -136,6 +136,7 @@ class Player extends Model
     {
         $queryResults = $this->playerGames()
             ->where("ladder_history_id", $history->id)
+            ->where('player_game_reports.spectator', false)
             ->orderBy("created_at", "DESC")
             ->limit(5)
             ->get();

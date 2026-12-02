@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V2\Qm;
 
+use App\DataTransferObjects\PlayerActivationResult;
 use App\Helpers\AIHelper;
 use App\Helpers\GameHelper;
 use App\Helpers\LeagueHelper;
@@ -88,8 +89,16 @@ class MatchUpController
         //     }
         // }
 
-        # Check player has an active nick to play with, set one if not
-        $this->playerService->setActiveUsername($player, $ladder);
+        # Check player has an active nick to play with, activate it if the user is below the active nickname limit
+        $activation = $this->playerService->setActiveUsername($player, $ladder);
+        if ($activation->status === PlayerActivationResult::LIMIT_REACHED)
+        {
+            return $this->quickMatchService->onFatalError(
+                $playerName . ' is not an active nickname this month. Active nickname(s) on '
+                    . $ladder->abbreviation . ': ' . implode(', ', $activation->activeUsernames)
+                    . '. The maximum number of active nicknames is ' . $activation->limit . '.'
+            );
+        }
 
         $this->playerService->createPlayerRatingIfNull($player);
 

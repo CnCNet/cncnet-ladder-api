@@ -15,8 +15,13 @@
 |   streaming  - estimated streaming hours (roles: player, observer)
 |   manual     - winner entered by organisers (optionally with candidate wins)
 |
-| Count filters: days, faction, opponent_group, partner_group, partner_outside_top
+| Count filters: days, faction, opponent_group, partner_group, partner_outside_top, exclude_group
+|   exclude_group drops facts whose own player is in the named group (unrelated to the
+|   award-level exclusive_group key below).
 | Streaming filters: days
+|
+| Optional award key exclusive_group: awards sharing a value form an exclusive group; a user
+| can lead at most one award in it (faction-award-exclusivity spec).
 |
 | Description placeholder ":members" is replaced with the display names of the
 | award's opponent_group / partner_group / candidates group.
@@ -26,7 +31,7 @@
 $faction = fn (string $key, string $title, int $localId) => [
     'key' => $key, 'section' => 'faction', 'title' => $title,
     'description' => "Most wins playing as {$title} across both months.",
-    'type' => 'count', 'metric' => 'wins', 'filters' => ['faction' => $localId], 'prizes' => [25],
+    'type' => 'count', 'metric' => 'wins', 'filters' => ['faction' => $localId], 'prizes' => [25], 'exclusive_group' => 'faction',
 ];
 
 return [
@@ -71,7 +76,7 @@ return [
              'type' => 'count', 'metric' => 'wins', 'filters' => [], 'prizes' => [60]],
             ['key' => 'chase_the_stars', 'section' => 'performance', 'title' => 'Chase the Stars',
              'description' => 'Most wins against S-Class players: :members.',
-             'type' => 'count', 'metric' => 'wins', 'filters' => ['opponent_group' => 's_class'], 'prizes' => [70]],
+             'type' => 'count', 'metric' => 'wins', 'filters' => ['opponent_group' => 's_class', 'exclude_group' => 's_class'], 'prizes' => [70]],
             ['key' => 'handicap_carrier', 'section' => 'performance', 'title' => 'Handicap Carrier',
              'description' => "Most wins with a partner outside that month's top 20.",
              'type' => 'count', 'metric' => 'wins', 'filters' => ['partner_outside_top' => 20], 'prizes' => [70]],

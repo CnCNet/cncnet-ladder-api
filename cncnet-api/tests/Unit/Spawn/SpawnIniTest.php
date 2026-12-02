@@ -34,8 +34,8 @@ class SpawnIniTest extends TestCase
 
         $qmMatch = $this->makeQmMatch($this->ladder, $this->ladder->mapPool->maps->first());
 
-        $qmMatchPlayer = $this->makeQmMatchPlayer($p1, $this->ladder, $qmMatch, ['color' => 0, 'actual_side' => 1]);
-        $this->makeQmMatchPlayer($p2, $this->ladder, $qmMatch, ['color' => 1, 'actual_side' => 1]);
+        $qmMatchPlayer = $this->makeQmMatchPlayer($p1, $this->ladder, $qmMatch, ['color' => 0, 'actual_side' => 1, 'location' => 0]);
+        $this->makeQmMatchPlayer($p2, $this->ladder, $qmMatch, ['color' => 1, 'actual_side' => 1, 'location' => 1]);
 
         $spawnStruct = QuickMatchSpawnService::createSpawnStruct($qmMatch, $qmMatchPlayer, $this->ladder, $this->ladder->qmLadderRules);
 
@@ -107,8 +107,8 @@ class SpawnIniTest extends TestCase
 
         $qmMatch = $this->makeQmMatch($this->ladder, $this->ladder->mapPool->maps->first());
 
-        $qmMatchPlayer = $this->makeQmMatchPlayer($p1, $this->ladder, $qmMatch, ['color' => 0, 'actual_side' => 1]);
-        $otherQmMatchPlayer = $this->makeQmMatchPlayer($p2, $this->ladder, $qmMatch, ['color' => 1, 'actual_side' => 1]);
+        $qmMatchPlayer = $this->makeQmMatchPlayer($p1, $this->ladder, $qmMatch, ['color' => 0, 'actual_side' => 1, 'location' => 0]);
+        $otherQmMatchPlayer = $this->makeQmMatchPlayer($p2, $this->ladder, $qmMatch, ['color' => 1, 'actual_side' => 1, 'location' => 1]);
 
         $spawnStruct = QuickMatchSpawnService::createSpawnStruct($qmMatch, $qmMatchPlayer, $this->ladder, $this->ladder->qmLadderRules);
 
@@ -128,10 +128,10 @@ class SpawnIniTest extends TestCase
 
         $qmMatch = $this->makeQmMatch($this->ladder, $this->ladder->mapPool->maps->first());
 
-        $qmMatchPlayer = $this->makeQmMatchPlayer($p1, $this->ladder, $qmMatch, ['color' => 0, 'actual_side' => 1]);
-        $otherQmMatchPlayer1 = $this->makeQmMatchPlayer($p2, $this->ladder, $qmMatch, ['color' => 1, 'actual_side' => 1]);
-        $otherQmMatchPlayer2 = $this->makeQmMatchPlayer($p3, $this->ladder, $qmMatch, ['color' => 2, 'actual_side' => 1]);
-        $otherQmMatchPlayer3 = $this->makeQmMatchPlayer($p4, $this->ladder, $qmMatch, ['color' => 3, 'actual_side' => 1]);
+        $qmMatchPlayer = $this->makeQmMatchPlayer($p1, $this->ladder, $qmMatch, ['color' => 0, 'actual_side' => 1, 'location' => 0]);
+        $otherQmMatchPlayer1 = $this->makeQmMatchPlayer($p2, $this->ladder, $qmMatch, ['color' => 1, 'actual_side' => 1, 'location' => 1]);
+        $otherQmMatchPlayer2 = $this->makeQmMatchPlayer($p3, $this->ladder, $qmMatch, ['color' => 2, 'actual_side' => 1, 'location' => 2]);
+        $otherQmMatchPlayer3 = $this->makeQmMatchPlayer($p4, $this->ladder, $qmMatch, ['color' => 3, 'actual_side' => 1, 'location' => 3]);
         $others = [
             $otherQmMatchPlayer1,
             $otherQmMatchPlayer2,

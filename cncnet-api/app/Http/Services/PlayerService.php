@@ -2,6 +2,7 @@
 
 namespace App\Http\Services;
 
+use App\DataTransferObjects\PlayerActivationResult;
 use App\Helpers\LeagueHelper;
 use App\Models\Ladder;
 use App\Models\Player;
@@ -13,6 +14,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Tymon\JWTAuth\Facades\JWTAuth;
 
@@ -111,18 +113,93 @@ class PlayerService
         $player->save();
     }
 
-    public function setActiveUsername($player, $ladder)
+    /**
+     * Ensures the nickname is an active handle this month, enforcing the ladder's active nickname limit.
+     */
+    public function setActiveUsername($player, $ladder): PlayerActivationResult
     {
         $date = Carbon::now();
         $startOfMonth = $date->startOfMonth()->toDateTimeString();
         $endOfMonth = $date->endOfMonth()->toDateTimeString();
 
-        // Player checks - ensure nick is registered as an active handle
         $hasActiveHandle = PlayerActiveHandle::getPlayerActiveHandle($player->id, $ladder->id, $startOfMonth, $endOfMonth);
-        if ($hasActiveHandle == null)
+        if ($hasActiveHandle != null)
         {
-            PlayerActiveHandle::setPlayerActiveHandle($ladder->id, $player->id, $player->user->id);
+            return new PlayerActivationResult(PlayerActivationResult::ALREADY_ACTIVE, 0);
         }
+
+        return $this->activatePlayer($player, $ladder);
+    }
+
+    public function maxActivePlayersFor(Ladder $ladder): int
+    {
+        return (int) ($ladder->qmLadderRules?->max_active_players ?? 1);
+    }
+
+    /**
+     * Activates the player for the current month unless the user is at the active nickname limit.
+     * The check and insert run in one transaction holding a row lock on the user, so concurrent
+     * activations for the same user are serialised.
+     */
+    public function activatePlayer(Player $player, Ladder $ladder): PlayerActivationResult
+    {
+        $limit = $this->maxActivePlayersFor($ladder);
+        $date = Carbon::now();
+        $startOfMonth = $date->startOfMonth()->toDateTimeString();
+        $endOfMonth = $date->endOfMonth()->toDateTimeString();
+
+        return DB::transaction(function () use ($player, $ladder, $limit, $startOfMonth, $endOfMonth)
+        {
+            User::whereKey($player->user_id)->lockForUpdate()->first();
+
+            $handles = PlayerActiveHandle::getUserActiveHandlesOnLadder($player->user_id, $ladder->id, $startOfMonth, $endOfMonth)->get();
+
+            if ($handles->contains('player_id', $player->id))
+            {
+                return new PlayerActivationResult(PlayerActivationResult::ALREADY_ACTIVE, $limit);
+            }
+
+            if ($handles->count() >= $limit)
+            {
+                return new PlayerActivationResult(
+                    PlayerActivationResult::LIMIT_REACHED,
+                    $limit,
+                    $handles->pluck('username')->unique()->values()->all()
+                );
+            }
+
+            PlayerActiveHandle::setPlayerActiveHandle($ladder->id, $player->id, $player->user_id);
+
+            return new PlayerActivationResult(PlayerActivationResult::ACTIVATED, $limit);
+        });
+    }
+
+    /**
+     * Deactivates the player's active handle if it has no games this month, otherwise refuses.
+     * If the player is not active, tries to activate it.
+     */
+    public function toggleActiveHandle(Player $player, Ladder $ladder): PlayerActivationResult
+    {
+        $limit = $this->maxActivePlayersFor($ladder);
+        $date = Carbon::now();
+        $startOfMonth = $date->startOfMonth()->toDateTimeString();
+        $endOfMonth = $date->endOfMonth()->toDateTimeString();
+
+        $activeHandle = PlayerActiveHandle::getPlayerActiveHandle($player->id, $ladder->id, $startOfMonth, $endOfMonth);
+
+        if ($activeHandle !== null)
+        {
+            $gamesPlayed = PlayerActiveHandle::getUserActiveHandleGamesPlayedCount($activeHandle, $startOfMonth, $endOfMonth);
+            if ($gamesPlayed < 1)
+            {
+                $activeHandle->delete();
+                return new PlayerActivationResult(PlayerActivationResult::DEACTIVATED, $limit);
+            }
+
+            return new PlayerActivationResult(PlayerActivationResult::HAS_GAMES, $limit);
+        }
+
+        return $this->activatePlayer($player, $ladder);
     }
 
     /**
