@@ -103,6 +103,7 @@ class StatsService
         // Using points > 0 ensures consistency with player stats and reflects server's final decision.
         $results = $player->playerGames()
             ->where("ladder_history_id", $history->id)
+            ->where('player_game_reports.draw', false)
             ->whereBetween("player_game_reports.created_at", [$from, $to])
             ->selectRaw('
                 sid,
@@ -134,6 +135,7 @@ class StatsService
         // Using points > 0 ensures consistency with player stats and reflects server's final decision.
         $results = $player->playerGames()
             ->where("ladder_history_id", $history->id)
+            ->where('player_game_reports.draw', false)
             ->whereBetween("player_game_reports.created_at", [$from, $to])
             ->selectRaw('
                 cty,
@@ -177,6 +179,7 @@ class StatsService
                 ->where('game_reports.valid', true)
                 ->where('game_reports.best_report', true)
                 ->where('games.ladder_history_id', $history->id)
+                ->where('player_game_reports.draw', false)
                 ->whereBetween('player_game_reports.created_at', [$from, $to])
                 ->selectRaw('
                     games.scen,
