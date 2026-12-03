@@ -53,6 +53,7 @@ class ChartService
             $gamesByDate = $player->playerGames()
                 ->where("ladder_history_id", $history->id)
                 ->where('player_game_reports.spectator', false)
+                ->where('player_game_reports.draw', false)
                 ->whereBetween("player_game_reports.created_at", [$from, $to])
                 ->selectRaw('
                     DATE(player_game_reports.created_at) as date,
