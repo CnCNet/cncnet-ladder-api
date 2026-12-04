@@ -257,8 +257,7 @@
                                 <tr>
                                     <th>#</th>
                                     <th>Player</th>
-                                    <th class="text-end">Standings</th>
-                                    <th>Awards</th>
+                                    <th>Prizes</th>
                                     <th class="text-end">Projected total</th>
                                 </tr>
                             </thead>
@@ -273,7 +272,6 @@
                                                 {{ $row['name'] }}
                                             @endif
                                         </td>
-                                        <td class="text-end text-nowrap">{{ $row['standings'] ? $money($row['standings']) : '—' }}</td>
                                         <td>
                                             <div class="d-flex flex-wrap gap-1">
                                                 @forelse ($row['awards'] as $award)

@@ -7,7 +7,7 @@ namespace App\Services\LadderEvents;
  *
  * Built from an event payload (computed or frozen), so it shows exactly what the
  * standings table and award cards show:
- * - standings: each paid place goes to the player in it;
+ * - standings: each paid place goes to the player in it, listed as an "Overall standings" award;
  * - computed awards: each paid place goes to the card entry in it; an organiser override
  *   takes the 1st-place prize, lower places stay with the computed ranking;
  * - manual awards: the entered winner takes the prize, otherwise nobody does yet;
@@ -19,7 +19,7 @@ class ProjectedWinnings
 {
     /**
      * @return array{
-     *     rows: list<array{user_key: int, name: string, url: ?string, standings: float|int, standings_place: ?int, awards: list<array>, total: float|int}>,
+     *     rows: list<array{user_key: int, name: string, url: ?string, awards: list<array>, total: float|int}>,
      *     projected: float|int, players: int, open: float|int, open_prizes: int, pool: int
      * }
      */
@@ -33,7 +33,7 @@ class ProjectedWinnings
             if (!isset($people[$key]))
             {
                 $people[$key] = ['user_key' => $key, 'name' => $e['name'], 'url' => $e['url'] ?? null,
-                    'standings' => 0, 'standings_place' => null, 'awards' => []];
+                    'awards' => []];
             }
             elseif ($people[$key]['url'] === null && !empty($e['url']))
             {
@@ -47,8 +47,8 @@ class ProjectedWinnings
         foreach (self::shares($payload['standings'] ?? [], $standingsPrizes, $covered) as [$e, $amount])
         {
             $key = $person($e);
-            $people[$key]['standings'] += $amount;
-            $people[$key]['standings_place'] = $e['place'];
+            $standingsCard = ['key' => 'standings', 'title' => 'Overall standings', 'prizes' => $standingsPrizes];
+            $people[$key]['awards'][] = self::chip($standingsCard, $e['place'], $e['tied'], $amount);
         }
 
         // Award cards
@@ -87,7 +87,7 @@ class ProjectedWinnings
         foreach ($people as $p)
         {
             usort($p['awards'], fn ($a, $b) => $b['amount'] <=> $a['amount'] ?: strcmp($a['title'], $b['title']));
-            $p['total'] = $p['standings'] + array_sum(array_column($p['awards'], 'amount'));
+            $p['total'] = array_sum(array_column($p['awards'], 'amount'));
             $rows[] = $p;
         }
         usort($rows, fn ($a, $b) => $b['total'] <=> $a['total'] ?: strcasecmp($a['name'], $b['name']));

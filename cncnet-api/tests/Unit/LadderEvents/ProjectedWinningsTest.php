@@ -57,9 +57,10 @@ class ProjectedWinningsTest extends TestCase
         $this->assertSame(340, $this->rowFor($out, 'Ann')['total']);     // 300 + 40
         $this->assertSame(260, $this->rowFor($out, 'Bob')['total']);     // 150 + 60 + 50
         $this->assertSame(30, $this->rowFor($out, 'Cid')['total']);
-        $this->assertSame([60, 50], array_column($this->rowFor($out, 'Bob')['awards'], 'amount'), 'biggest prize first');
-        $this->assertSame([2], array_column($this->rowFor($out, 'Ann')['awards'], 'place'), 'place shown on multi-prize awards');
-        $this->assertNull($this->rowFor($out, 'Bob')['awards'][0]['place'], 'no place on single-prize awards');
+        $this->assertSame([150, 60, 50], array_column($this->rowFor($out, 'Bob')['awards'], 'amount'), 'standings prize listed with the awards, biggest first');
+        $this->assertSame(['Overall standings', 'Most_wins', 'Most_games'], array_column($this->rowFor($out, 'Bob')['awards'], 'title'));
+        $this->assertSame([1, 2], array_column($this->rowFor($out, 'Ann')['awards'], 'place'), 'place shown on multi-prize awards and standings');
+        $this->assertNull($this->rowFor($out, 'Bob')['awards'][1]['place'], 'no place on single-prize awards');
         $this->assertSame('/player/Ann', $this->rowFor($out, 'Ann')['url']);
     }
 
