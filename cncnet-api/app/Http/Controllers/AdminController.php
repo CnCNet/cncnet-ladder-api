@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\User\AnonymizeUserAction;
 use App\Helpers\GameHelper;
 use App\Http\Services\AdminService;
 use App\Http\Services\LadderService;
@@ -780,8 +781,40 @@ class AdminController extends Controller
 
         return view("admin.edit-user", [
             "user" => $user,
-            "duplicates" => $duplicates
+            "duplicates" => $duplicates,
+            "anonymizeGroup" => $user->collectDuplicates(true),
         ]);
+    }
+
+    /**
+     * Anonymizes the user and every duplicate account linked to them right away.
+     */
+    public function anonymizeUser(Request $request, AnonymizeUserAction $action)
+    {
+        $target = User::findOrFail($request->userId);
+        $group = $target->collectDuplicates(true);
+        $editPage = redirect()->route('admin.edit-user', ['userId' => $target->id]);
+
+        if ($group->every(fn (User $u) => $u->isAnonymized()))
+        {
+            return $editPage->with('info', 'Account is already anonymized');
+        }
+
+        if ($group->contains(fn (User $u) => $u->isModerator()) || $group->contains('id', $request->user()->id))
+        {
+            return redirect()->back()->with('error', 'Staff accounts and your own account cannot be anonymized.');
+        }
+
+        $result = $action->execute($target);
+
+        activity()
+            ->causedBy($request->user())
+            ->performedOn($target)
+            ->event('anonymized')
+            ->withProperties(['user_ids' => $result->userIds])
+            ->log('Account anonymized');
+
+        return $editPage->with('success', "Anonymized {$result->count()} account(s).");
     }
 
     public function updateUser(Request $request)
@@ -873,6 +906,7 @@ class AdminController extends Controller
         return view("admin.edit-user", [
             "user" => $user,
             "duplicates" => $duplicates,
+            "anonymizeGroup" => $user->collectDuplicates(true),
         ]);
     }
 
