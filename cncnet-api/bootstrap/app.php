@@ -35,6 +35,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'restrict' => \App\Http\Middleware\Restrict::class,
             'group' => \App\Http\Middleware\Group::class,
             'event.ladder' => \App\Http\Middleware\ResolveLadderEvent::class,
+            'account.not_anonymized' => \App\Http\Middleware\RejectAnonymizedUser::class,
+        ]);
+
+        $middleware->web(append: [
+            \App\Http\Middleware\RejectAnonymizedUser::class,
         ]);
     })
     ->withSchedule(function (Schedule $schedule) {

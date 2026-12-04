@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
+use App\Services\Account\AccountDeletionService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Tymon\JWTAuth\Facades\JWTAuth;
@@ -14,9 +17,36 @@ class ApiAuthController extends Controller
     {
     }
 
+    /**
+     * Refuses token issuance for anonymized (401) and pending-deletion (403) accounts.
+     */
+    private function refusal(User $user): ?JsonResponse
+    {
+        if ($user->isAnonymized())
+        {
+            return response()->json(['error' => 'account_deleted'], 401);
+        }
+
+        $scheduledFor = app(AccountDeletionService::class)->pendingUntil($user);
+        if ($scheduledFor)
+        {
+            return response()->json([
+                'error' => 'account_pending_deletion',
+                'message' => 'Your account is scheduled for deletion on ' . $scheduledFor->copy()->utc()->format('Y-m-d H:i') . ' UTC. ' .
+                    'Log in at https://ladder.cncnet.org to cancel.',
+            ], 403);
+        }
+
+        return null;
+    }
+
     public function getAuth(Request $request)
     {
         $user = Auth::user();
+        if ($refusal = $this->refusal($user))
+        {
+            return $refusal;
+        }
         $user_name = $user->name;
         $token = JWTAuth::fromUser($user);
         return response()->json(compact('token', 'user_name'));
@@ -33,10 +63,15 @@ class ApiAuthController extends Controller
             $user = JWTAuth::parseToken()->authenticate();
             if (!$user)
             {
-                throw new Exception('user_not_found');
+                throw new \Exception('user_not_found');
             }
             else
             {
+                if ($refusal = $this->refusal($user))
+                {
+                    return $refusal;
+                }
+
                 $email = $user->email;
                 $token = JWTAuth::parseToken()->refresh();
                 return response()->json(['token' => $token, 'email' => $user->email, 'name' => $user->name]);
@@ -84,6 +119,11 @@ class ApiAuthController extends Controller
         }
         $request->headers->set('Authorization', "Bearer $token");
         $user = JWTAuth::parseToken()->authenticate();
+        if ($refusal = $this->refusal($user))
+        {
+            JWTAuth::setToken($token)->invalidate();
+            return $refusal;
+        }
         return response()->json(['token' => $token, 'email' => $user->email, 'name' => $user->name]);
     }
 }
