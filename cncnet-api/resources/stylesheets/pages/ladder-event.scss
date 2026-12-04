@@ -87,9 +87,18 @@
 // odd/even already gives a checkerboard; with 2 columns it would give stripes.
 $event-card-stripe: #2c3034; // .table-dark.table-striped odd-row colour
 
+// Bootstrap's card styles aren't imported (base/_bootstrap.scss), so .card has no border
+// width or padding of its own: border-secondary alone only sets a colour nobody sees.
 .ladder-event .event-award-card
 {
     background-color: transparent;
+    border: 1px solid $secondary;
+    border-radius: 0.375rem;
+
+    .card-body
+    {
+        padding: 1rem;
+    }
 }
 
 .ladder-event .event-award-grid > :nth-child(odd) .event-award-card
