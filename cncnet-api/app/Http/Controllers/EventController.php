@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\LadderEvent;
 use App\Services\LadderEvents\LadderEventService;
+use App\Services\LadderEvents\ProjectedWinnings;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Vite;
 
@@ -59,6 +60,7 @@ class EventController extends Controller
             'computedAt' => $payload['computed_at'] ? Carbon::parse($payload['computed_at']) : null,
             'previewAt' => $previewAt,
             'prizeImage' => $this->prizeImageUrl($slug),
+            'projected' => ProjectedWinnings::fromPayload($payload, $event->definition()),
         ]);
     }
 

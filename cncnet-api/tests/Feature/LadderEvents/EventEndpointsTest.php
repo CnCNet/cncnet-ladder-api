@@ -129,7 +129,10 @@ class EventEndpointsTest extends TestCase
             ->assertSee('Live')
             ->assertSee('Sponsors and admins have the final say on all prize outcomes.')
             ->assertSee('player-faction player-faction-great-britain', false)   // faction icons
-            ->assertSee('player-faction player-faction-cuba', false);
+            ->assertSee('player-faction player-faction-cuba', false)
+            ->assertSee('Projected winnings')                           // tabs
+            ->assertSee('data-bs-target="#prize-money"', false)
+            ->assertSee('$1,900');                                      // prize pool total
 
         // One icon per faction award plus the four holiday faction awards; none on other cards
         $this->assertSame(12, substr_count($html, 'data-faction='));
