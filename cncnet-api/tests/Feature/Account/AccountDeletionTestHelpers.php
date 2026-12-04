@@ -52,6 +52,12 @@ trait AccountDeletionTestHelpers
         $this->makePlayedGame($player, $ladder);
         $history = $history ?? LadderHistory::where('ladder_id', $ladder->id)->first();
 
+        $pgr = DB::table('player_game_reports')->where('player_id', $player->id)->first();
+        DB::table('games')->where('id', $pgr->game_id)->update([
+            'ladder_history_id' => $history->id,
+            'game_report_id' => $pgr->game_report_id,
+        ]);
+
         PlayerCache::forceCreate([
             'ladder_history_id' => $history->id,
             'player_id' => $player->id,

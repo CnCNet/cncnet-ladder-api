@@ -197,7 +197,7 @@ class GetPlayerDetailAction
                 self::RECENT_ACHIEVEMENTS_LIMIT
             ),
             'achievementsCount' => $this->achievementService->getProgressCountsByUser($history, $playerUser),
-            'isAnonymous' => $player->user->userSettings->getIsAnonymousForLadderHistory($history),
+            'isAnonymous' => $player->user?->userSettings?->getIsAnonymousForLadderHistory($history) ?? false,
         ];
     }
 

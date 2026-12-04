@@ -667,7 +667,7 @@ class LadderService
             ];
         }
 
-        $isAnonymous = $player->user->userSettings->getIsAnonymousForLadderHistory($history);
+        $isAnonymous = $player->user?->userSettings?->getIsAnonymousForLadderHistory($history) ?? false;
 
         $last24HoursGames = $player->totalGames24Hours($history);
         $lastActive = $player->lastActive($history);

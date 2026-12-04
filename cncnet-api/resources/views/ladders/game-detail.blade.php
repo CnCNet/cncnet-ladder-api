@@ -136,7 +136,7 @@ else {
                                 @php $points = $pgr->playerPoints; @endphp
                                 @php
                                     if (\Auth::user() && \Auth::user()->isLadderMod($history->ladder)) {
-                                        $disablePointFilter = $player->user->userSettings->disabledPointFilter == 1 ? 'yes' : 'no';
+                                        $disablePointFilter = $player->user?->userSettings?->disabledPointFilter == 1 ? 'yes' : 'no';
                                     }
                                 @endphp
 

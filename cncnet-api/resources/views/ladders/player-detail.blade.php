@@ -123,7 +123,7 @@
                         {{ \App\Helpers\LeagueHelper::getLeagueNameByTier($userTier) }}
                     </div>
 
-                    @if ($userPlayer->userSettings->getIsAnonymousForLadderHistory($history) == false)
+                    @if ($userPlayer->userSettings?->getIsAnonymousForLadderHistory($history) == false)
                     <div>
                         <span class="font-secondary-bold">Alias:</span>
                         <span class="font-secondary">{{ $userPlayer->alias() }}</span>
@@ -134,7 +134,7 @@
                         <span class="font-secondary">{{ $ladderPlayer->last_active ?? 'Unknown' }}</span>
                     </div>
 
-                    @if ($userPlayer->userSettings->getIsAnonymousForLadderHistory($history) == false)
+                    @if ($userPlayer->userSettings?->getIsAnonymousForLadderHistory($history) == false)
                     <div>
                         <span class="font-secondary-bold">User joined:</span>
                         <span class="font-secondary">{{ $userPlayer->userSince() }}</span>
@@ -188,7 +188,7 @@
                                 <span class="name">Played today:</span> {{ $playerGamesLast24Hours }}
                             </div>
 
-                            @if ($userPlayer->userSettings->getIsAnonymousForLadderHistory($history) == false)
+                            @if ($userPlayer->userSettings?->getIsAnonymousForLadderHistory($history) == false)
                             <div class="stat-item">
                                 @if (!empty($ladderPlayer->elo->rating))
                                     <span class="name"> Elo:</span>
