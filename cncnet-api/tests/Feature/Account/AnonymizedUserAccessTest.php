@@ -45,6 +45,24 @@ class AnonymizedUserAccessTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_the_deleted_account_message_is_shown_on_the_login_page_after_the_redirect(): void
+    {
+        $this->withoutVite();
+        $user = $this->anonymize($this->makeUser('bob'));
+
+        $this->actingAs($user)->followingRedirects()->get('/account')
+            ->assertOk()->assertSee('This account has been deleted.');
+
+        $this->assertGuest();
+    }
+
+    public function test_a_plain_guest_login_page_does_not_show_the_deleted_account_message(): void
+    {
+        $this->withoutVite();
+
+        $this->get('/auth/login')->assertOk()->assertDontSee('This account has been deleted.');
+    }
+
     public function test_a_normal_user_session_is_not_affected(): void
     {
         $user = $this->makeUser('bob');

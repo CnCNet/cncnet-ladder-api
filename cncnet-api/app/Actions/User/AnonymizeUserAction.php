@@ -35,21 +35,28 @@ class AnonymizeUserAction
 
     public function execute(User $user): AnonymizationResult
     {
-        $group = $user->collectDuplicates(true);
-        $members = $group->filter(fn (User $u) => !$u->isAnonymized())->values();
-
-        if ($members->isEmpty())
+        $captured = DB::transaction(function () use ($user)
         {
-            return new AnonymizationResult([]);
-        }
+            $group = $this->lockGroup($user);
+            $members = $group->filter(fn (User $u) => !$u->isAnonymized())->values();
 
-        // Captured before the scrub; used only after the commit.
-        $emails = $members->mapWithKeys(fn (User $u) => [$u->id => $u->email]);
-        $avatarPaths = $members->pluck('avatar_path')->filter()->values();
-        $ladderIds = Player::whereIn('user_id', $members->pluck('id'))->pluck('ladder_id')->unique()->values();
+            if ($members->isEmpty())
+            {
+                return null;
+            }
 
-        DB::transaction(function () use ($group, $members)
-        {
+            // Captured from the locked set; used only after the commit.
+            $memberIds = $members->pluck('id');
+            $playerIds = Player::whereIn('user_id', $memberIds)->pluck('id');
+            $captured = [
+                'members' => $members,
+                'emails' => $members->mapWithKeys(fn (User $u) => [$u->id => $u->email]),
+                'avatarPaths' => $members->pluck('avatar_path')->filter()->values(),
+                'ladderIds' => Player::whereIn('user_id', $memberIds)->pluck('ladder_id')
+                    ->merge(DB::table('irc_players')->whereIn('player_id', $playerIds)->pluck('ladder_id'))
+                    ->unique()->values(),
+            ];
+
             $this->storeBanEvasionHashes($group, $members);
 
             foreach ($members as $member)
@@ -60,8 +67,21 @@ class AnonymizeUserAction
                 $this->deletePersonalRows($member, $originalEmail);
             }
 
+            $this->scrubQmConnectionData($playerIds);
             $this->deletionService->removeQueueEntries($members);
+
+            return $captured;
         });
+
+        if ($captured === null)
+        {
+            return new AnonymizationResult([]);
+        }
+
+        $members = $captured['members'];
+        $emails = $captured['emails'];
+        $avatarPaths = $captured['avatarPaths'];
+        $ladderIds = $captured['ladderIds'];
 
         // Everything below runs only when the transaction committed.
         foreach ($avatarPaths as $path)
@@ -97,6 +117,20 @@ class AnonymizeUserAction
         Log::info('Anonymized users', ['user_ids' => $userIds]);
 
         return new AnonymizationResult($userIds);
+    }
+
+    /**
+     * Resolves the user's duplicate group with a locking read, so overlapping runs serialize.
+     */
+    private function lockGroup(User $user): Collection
+    {
+        $primaryId = $user->primaryId();
+
+        return User::where('primary_user_id', $primaryId)
+            ->orWhere('id', $primaryId)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
     }
 
     private function storeBanEvasionHashes(Collection $group, Collection $members): void
@@ -169,6 +203,10 @@ class AnonymizeUserAction
             $player->save();
 
             PlayerCache::where('player_id', $player->id)->update(['player_name' => $player->username]);
+
+            DB::table('irc_players')
+                ->where('player_id', $player->id)
+                ->update(['username' => $player->username, 'updated_at' => now()]);
         }
     }
 
@@ -186,5 +224,25 @@ class AnonymizeUserAction
         $settings = new UserSettings();
         $settings->user_id = $member->id;
         $settings->save();
+    }
+
+    /**
+     * Removes the connection details of the group's players from past QM matches.
+     * Matches, results and points stay.
+     */
+    private function scrubQmConnectionData(Collection $playerIds): void
+    {
+        DB::table('qm_match_players')
+            ->whereIn('player_id', $playerIds)
+            ->update([
+                'ip_address_id' => null,
+                'ipv6_address_id' => null,
+                'lan_address_id' => null,
+                'port' => null,
+                'ipv6_port' => null,
+                'lan_port' => null,
+            ]);
+
+        DB::table('qm_connection_stats')->whereIn('player_id', $playerIds)->delete();
     }
 }

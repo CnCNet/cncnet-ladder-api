@@ -90,6 +90,21 @@ class AnonymizeDueAccountsCommandTest extends TestCase
         $this->assertNotNull($dup->fresh()->anonymized_at);
     }
 
+    public function test_running_the_command_twice_anonymizes_once_and_sends_no_extra_mail(): void
+    {
+        $user = $this->makeUser('twice');
+        $this->seedSideTables($user);
+        $this->makeActiveBan($user);
+        $this->scheduleFor($user, now()->subHour());
+
+        $this->artisan('accounts:anonymize-due');
+        $hashes = DB::table('ban_evasion_hashes')->count();
+        $this->artisan('accounts:anonymize-due')->expectsOutputToContain('0');
+
+        Mail::assertSent(AccountAnonymizedMail::class, 1);
+        $this->assertSame($hashes, DB::table('ban_evasion_hashes')->count());
+    }
+
     public function test_one_failing_group_does_not_stop_the_next(): void
     {
         $bad = $this->makeUser('bad');

@@ -807,6 +807,11 @@ class AdminController extends Controller
 
         $result = $action->execute($target);
 
+        if ($result->count() === 0)
+        {
+            return $editPage->with('info', 'Account is already anonymized');
+        }
+
         activity()
             ->causedBy($request->user())
             ->performedOn($target)

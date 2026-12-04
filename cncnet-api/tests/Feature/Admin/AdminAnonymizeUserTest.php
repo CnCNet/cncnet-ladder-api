@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Actions\User\AnonymizeUserAction;
+use App\DataTransferObjects\AnonymizationResult;
 use App\Mail\AccountAnonymizedMail;
 use App\Mail\AccountDeletionScheduledMail;
 use App\Models\User;
@@ -88,6 +90,29 @@ class AdminAnonymizeUserTest extends TestCase
         $this->actingAs($mod)->post($this->anonymizeUrl($target))->assertStatus(401);
 
         $this->assertNull($this->anonymizedAt($target));
+    }
+
+    public function test_an_empty_action_result_writes_no_activity_row_and_shows_the_already_anonymized_message(): void
+    {
+        $admin = $this->makeStaff('adm', User::Admin);
+        $target = $this->makeUser('t');
+        $this->app->bind(AnonymizeUserAction::class, fn () => new class extends AnonymizeUserAction {
+            public function __construct()
+            {
+            }
+
+            public function execute(User $user): AnonymizationResult
+            {
+                return new AnonymizationResult([]);
+            }
+        });
+
+        $response = $this->actingAs($admin)->post($this->anonymizeUrl($target));
+
+        $response->assertRedirect("/admin/users/edit/{$target->id}");
+        $response->assertSessionHas('info', 'Account is already anonymized');
+        $response->assertSessionMissing('success');
+        $this->assertSame(0, DB::table('activity_log')->where('event', 'anonymized')->count());
     }
 
     public function test_a_regular_user_gets_401(): void

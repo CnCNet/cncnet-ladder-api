@@ -7,6 +7,8 @@ use App\Actions\User\PlayerNameGenerator;
 use App\Mail\AccountAnonymizedMail;
 use App\Mail\AccountDeletionScheduledMail;
 use App\Models\BanEvasionHash;
+use App\Models\IpAddress;
+use App\Models\QmMap;
 use App\Models\Player;
 use App\Models\PlayerCache;
 use App\Models\QmQueueEntry;
@@ -14,7 +16,9 @@ use App\Models\User;
 use App\Models\UserSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -293,14 +297,206 @@ class AnonymizeUserActionTest extends TestCase
         Storage::assertExists('avatars/1/keep.png');
     }
 
+    /**
+     * A QM match with one row for the player and one for an opponent, all connection columns set.
+     */
+    private function makeMatchWithConnectionData(Player $player, Player $opponent): array
+    {
+        $qmMatch = $this->makeQmMatch($this->ladder, QmMap::where('ladder_id', $this->ladder->id)->first());
+        $ipId = IpAddress::getID('10.0.0.1');
+        $connection = [
+            'ip_address_id' => $ipId, 'ipv6_address_id' => $ipId, 'lan_address_id' => $ipId,
+            'port' => 1234, 'ipv6_port' => 2345, 'lan_port' => 3456,
+        ];
+        $mine = $this->makeQmMatchPlayer($player, $this->ladder, $qmMatch, $connection + ['actual_side' => 2]);
+        $theirs = $this->makeQmMatchPlayer($opponent, $this->ladder, $qmMatch, $connection);
+
+        return [$qmMatch, $mine, $theirs];
+    }
+
+    private function connectionColumns(int $id): array
+    {
+        return (array) DB::table('qm_match_players')
+            ->select('ip_address_id', 'ipv6_address_id', 'lan_address_id', 'port', 'ipv6_port', 'lan_port')
+            ->where('id', $id)->first();
+    }
+
+    private function historyCounts(): array
+    {
+        return [
+            DB::table('qm_matches')->count(), DB::table('games')->count(),
+            DB::table('game_reports')->count(), DB::table('player_game_reports')->count(),
+            DB::table('ip_addresses')->count(),
+        ];
+    }
+
+    public function test_qm_connection_columns_are_nulled_for_the_group_players_only(): void
+    {
+        $user = $this->makeUser('bob');
+        $player = $this->makePlayerWithGame($user, 'bobnick', $this->ladder, $this->history);
+        $opponent = $this->makePlayerWithGame($this->makeUser('opp'), 'oppnick', $this->ladder, $this->history);
+        [$qmMatch, $mine, $theirs] = $this->makeMatchWithConnectionData($player, $opponent);
+        $mineBefore = DB::table('qm_match_players')->where('id', $mine->id)->first();
+        $theirsBefore = $this->connectionColumns($theirs->id);
+        $counts = $this->historyCounts();
+        $points = PlayerCache::where('player_id', $player->id)->value('points');
+
+        $this->action()->execute($user);
+
+        $mineAfter = DB::table('qm_match_players')->where('id', $mine->id)->first();
+        foreach (['id', 'qm_match_id', 'player_id', 'ladder_id', 'actual_side', 'tier'] as $column)
+        {
+            $this->assertEquals($mineBefore->$column, $mineAfter->$column);
+        }
+        $this->assertSame(array_fill_keys(array_keys($theirsBefore), null), $this->connectionColumns($mine->id));
+        $this->assertEquals($theirsBefore, $this->connectionColumns($theirs->id));
+        $this->assertSame($counts, $this->historyCounts());
+        $this->assertEquals($points, PlayerCache::where('player_id', $player->id)->value('points'));
+    }
+
+    public function test_qm_connection_columns_keep_their_values_when_the_transaction_fails(): void
+    {
+        $user = $this->makeUser('bob');
+        $player = $this->makePlayerForLadder('bobnick', $this->ladder, $user);
+        $opponent = $this->makePlayerForLadder('oppnick', $this->ladder, $this->makeUser('opp'));
+        [, $mine] = $this->makeMatchWithConnectionData($player, $opponent);
+        $before = $this->connectionColumns($mine->id);
+
+        $this->app->bind(PlayerNameGenerator::class, fn () => new class extends PlayerNameGenerator {
+            public function uniqueDeletedName(): string
+            {
+                throw new \RuntimeException('rename fails');
+            }
+        });
+
+        try
+        {
+            $this->action()->execute($user);
+            $this->fail('Expected the exception to propagate');
+        }
+        catch (\RuntimeException $e)
+        {
+        }
+
+        $this->assertEquals($before, $this->connectionColumns($mine->id));
+    }
+
+    public function test_qm_connection_stats_of_the_group_players_are_deleted_and_history_is_kept(): void
+    {
+        $user = $this->makeUser('bob');
+        $player = $this->makePlayerWithGame($user, 'bobnick', $this->ladder, $this->history);
+        $opponent = $this->makePlayerWithGame($this->makeUser('opp'), 'oppnick', $this->ladder, $this->history);
+        [$qmMatch] = $this->makeMatchWithConnectionData($player, $opponent);
+        $ipId = IpAddress::getID('10.0.0.2');
+        $row = fn ($playerId, $peerId) => [
+            'qm_match_id' => $qmMatch->id, 'player_id' => $playerId, 'peer_id' => $peerId,
+            'ip_address_id' => $ipId, 'port' => 1234, 'rtt' => 50, 'created_at' => now(), 'updated_at' => now(),
+        ];
+        DB::table('qm_connection_stats')->insert([$row($player->id, 1), $row($player->id, 2), $row($opponent->id, 1)]);
+        $opponentRow = (array) DB::table('qm_connection_stats')->where('player_id', $opponent->id)->first();
+        $counts = $this->historyCounts();
+
+        $this->action()->execute($user);
+
+        $this->assertSame(0, DB::table('qm_connection_stats')->where('player_id', $player->id)->count());
+        $this->assertEquals($opponentRow, (array) DB::table('qm_connection_stats')->where('player_id', $opponent->id)->first());
+        $this->assertSame($counts, $this->historyCounts());
+    }
+
+    public function test_qm_connection_stats_are_kept_when_the_transaction_fails(): void
+    {
+        $user = $this->makeUser('bob');
+        $player = $this->makePlayerForLadder('bobnick', $this->ladder, $user);
+        $qmMatch = $this->makeQmMatch($this->ladder, QmMap::where('ladder_id', $this->ladder->id)->first());
+        DB::table('qm_connection_stats')->insert([
+            'qm_match_id' => $qmMatch->id, 'player_id' => $player->id, 'peer_id' => 1,
+            'ip_address_id' => IpAddress::getID('10.0.0.3'), 'port' => 1, 'rtt' => 1,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->app->bind(PlayerNameGenerator::class, fn () => new class extends PlayerNameGenerator {
+            public function uniqueDeletedName(): string
+            {
+                throw new \RuntimeException('rename fails');
+            }
+        });
+
+        try
+        {
+            $this->action()->execute($user);
+            $this->fail('Expected the exception to propagate');
+        }
+        catch (\RuntimeException $e)
+        {
+        }
+
+        $this->assertSame(1, DB::table('qm_connection_stats')->where('player_id', $player->id)->count());
+    }
+
+    public function test_an_overlapping_run_that_finishes_first_leaves_one_email_and_one_set_of_ban_hashes(): void
+    {
+        $user = $this->makeUser('bob');
+        $email = $user->email;
+        $this->seedSideTables($user);
+        $this->makeActiveBan($user);
+        $player = $this->makePlayerForLadder('bobnick', $this->ladder, $user);
+        $inner = null;
+        $fired = false;
+
+        Event::listen(TransactionBeginning::class, function () use (&$fired, &$inner, $user)
+        {
+            if ($fired)
+            {
+                return;
+            }
+            $fired = true;
+            $inner = $this->action()->execute($user->fresh());
+        });
+
+        $result = $this->action()->execute($user);
+
+        $this->assertTrue($fired);
+        $this->assertSame(1, $inner->count());
+        $this->assertSame(0, $result->count());
+        Mail::assertSent(AccountAnonymizedMail::class, 1);
+        Mail::assertSent(AccountAnonymizedMail::class, fn ($mail) => $mail->hasTo($email));
+        $rows = BanEvasionHash::where('source_user_id', $user->id)->get();
+        $this->assertSame(1, $rows->where('type', 'email')->count());
+        $this->assertSame(2, $rows->where('type', 'ip')->count());
+        $this->assertSame(1, $rows->where('type', 'qm_user_id')->count());
+        $this->assertMatchesRegularExpression('/^Deleted-[0-9a-f]{8}$/', $player->fresh()->username);
+    }
+
+    public function test_the_group_is_read_with_a_locking_select_inside_the_transaction(): void
+    {
+        $user = $this->makeUser('bob');
+
+        DB::enableQueryLog();
+        $this->action()->execute($user);
+        $queries = collect(DB::getQueryLog())->pluck('query');
+        DB::disableQueryLog();
+
+        $this->assertTrue($queries->contains(
+            fn ($q) => str_starts_with($q, 'select') && str_contains($q, 'from `users`') && str_contains($q, 'primary_user_id') && str_ends_with(trim($q), 'for update')
+        ));
+    }
+
     public function test_running_twice_is_a_no_op_the_second_time(): void
     {
         $user = $this->makeUser('bob');
+        $this->seedSideTables($user);
+        $this->makeActiveBan($user);
+        $player = $this->makePlayerForLadder('bobnick', $this->ladder, $user);
         $this->action()->execute($user);
         $snapshot = $user->fresh()->only(['name', 'email', 'password', 'anonymized_at']);
+        $hashCount = BanEvasionHash::where('source_user_id', $user->id)->count();
+        $playerName = $player->fresh()->username;
         Mail::fake();
 
         $result = $this->action()->execute($user->fresh());
+
+        $this->assertSame($hashCount, BanEvasionHash::where('source_user_id', $user->id)->count());
+        $this->assertSame($playerName, $player->fresh()->username);
 
         $this->assertSame(0, $result->count());
         $this->assertSame([], $result->userIds);

@@ -68,13 +68,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('qm:detect-failed-launches')
             ->everyTenMinutes();
 
-        // Ladder event dashboards: recompute live / pending_final events
         // Self-service account deletions whose grace period has ended
         $schedule->command('accounts:anonymize-due')
             ->hourly()
             ->withoutOverlapping(30)
             ->onOneServer();
 
+        // Ladder event dashboards: recompute live / pending_final events
         $schedule->command('events:compute')
             ->everyFiveMinutes()
             ->withoutOverlapping(10)

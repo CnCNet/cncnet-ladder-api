@@ -95,6 +95,24 @@ class AnonymizedPlayerPagesTest extends TestCase
         $this->assertSame($before, $this->counts());
     }
 
+    public function test_a_moderator_can_still_open_the_game_detail_page_after_connection_stats_are_removed(): void
+    {
+        $gameId = DB::table('player_game_reports')->where('player_id', $this->player->id)->value('game_id');
+        $qmMatchId = DB::table('games')->where('id', $gameId)->value('qm_match_id');
+        DB::table('qm_connection_stats')->insert([
+            'qm_match_id' => $qmMatchId, 'player_id' => $this->player->id, 'peer_id' => $this->other->id,
+            'ip_address_id' => \App\Models\IpAddress::getID('10.1.1.1'), 'port' => 5000, 'rtt' => 40,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $moderator = $this->makeUser('moddy');
+        DB::table('users')->where('id', $moderator->id)->update(['group' => \App\Models\User::Moderator]);
+
+        app(AnonymizeUserAction::class)->execute($this->user);
+
+        $this->assertSame(0, DB::table('qm_connection_stats')->where('player_id', $this->player->id)->count());
+        $this->actingAs($moderator->fresh())->get($this->base() . "/games/{$gameId}")->assertOk();
+    }
+
     public function test_ladder_index_search_for_the_old_nickname_finds_nothing(): void
     {
         app(AnonymizeUserAction::class)->execute($this->user);
