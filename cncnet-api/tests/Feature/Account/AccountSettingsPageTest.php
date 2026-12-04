@@ -50,7 +50,7 @@ class AccountSettingsPageTest extends TestCase
     }
 
     // FR-001
-    public function test_non_observer_sees_three_tabs_in_order(): void
+    public function test_non_observer_sees_four_tabs_in_order(): void
     {
         $user = $this->makeUser('Normal', User::User);
         $this->makeSettings($user);
@@ -58,9 +58,9 @@ class AccountSettingsPageTest extends TestCase
         $html = $this->actingAs($user)->get(self::URL)->assertOk()->getContent();
 
         preg_match_all('/id="tab-([a-z-]+)-btn"/', $html, $m);
-        $this->assertSame(['profile', 'social', 'quick-match'], $m[1]);
+        $this->assertSame(['profile', 'social', 'quick-match', 'account'], $m[1]);
 
-        foreach (['profile', 'social', 'quick-match'] as $key)
+        foreach (['profile', 'social', 'quick-match', 'account'] as $key)
             $this->assertStringContainsString('id="tab-' . $key . '"', $html);
 
         $this->assertStringNotContainsString('id="tab-observer"', $html);
@@ -76,7 +76,7 @@ class AccountSettingsPageTest extends TestCase
         $html = $this->actingAs($user)->get(self::URL)->assertOk()->getContent();
 
         preg_match_all('/id="tab-([a-z-]+)-btn"/', $html, $m);
-        $this->assertSame(['profile', 'social', 'quick-match', 'observer'], $m[1]);
+        $this->assertSame(['profile', 'social', 'quick-match', 'observer', 'account'], $m[1]);
 
         // Play Only checked when observer_mode is null
         $this->assertChecked($html, 'settings_observer_mode_play', true);
@@ -93,6 +93,16 @@ class AccountSettingsPageTest extends TestCase
 
         $this->assertTabActive($html, 'quick-match');
         $this->assertStringNotContainsString('class="tab-pane fade show active" id="tab-profile"', $html);
+    }
+
+    public function test_account_tab_query_renders_the_account_tab_active(): void
+    {
+        $user = $this->makeUser('Acct');
+        $this->makeSettings($user);
+
+        $html = $this->actingAs($user)->get(self::URL . '?tab=account')->assertOk()->getContent();
+
+        $this->assertTabActive($html, 'account');
     }
 
     // FR-003

@@ -273,4 +273,6 @@ Route::group(['prefix' => 'account', 'middleware' => 'auth'], function ()
     Route::get('/verify/{verify_token}', [\App\Http\Controllers\AccountController::class, 'verifyEmail']);
     Route::get('/settings', [\App\Http\Controllers\AccountController::class, 'getUserSettings']);
     Route::post('/settings', [\App\Http\Controllers\AccountController::class, 'updateUserSettings']);
+    Route::post('/deletion', [\App\Http\Controllers\AccountController::class, 'requestDeletion']);
+    Route::post('/deletion/cancel', [\App\Http\Controllers\AccountController::class, 'cancelDeletion']);
 });
