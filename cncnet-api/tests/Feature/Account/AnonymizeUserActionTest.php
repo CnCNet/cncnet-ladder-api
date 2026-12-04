@@ -1,0 +1,366 @@
+<?php
+
+namespace Tests\Feature\Account;
+
+use App\Actions\User\AnonymizeUserAction;
+use App\Actions\User\PlayerNameGenerator;
+use App\Mail\AccountAnonymizedMail;
+use App\Mail\AccountDeletionScheduledMail;
+use App\Models\BanEvasionHash;
+use App\Models\Player;
+use App\Models\PlayerCache;
+use App\Models\QmQueueEntry;
+use App\Models\User;
+use App\Models\UserSettings;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class AnonymizeUserActionTest extends TestCase
+{
+    use RefreshDatabase;
+    use AccountDeletionTestHelpers;
+
+    private $ladder;
+    private $history;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Mail::fake();
+        Storage::fake();
+        Cache::flush();
+        config(['account_deletion.ban_hash_secret' => 'test-secret']);
+        $this->ladder = $this->makeLadder(2);
+        $this->history = $this->makeLadderHistory($this->ladder);
+    }
+
+    private function action(): AnonymizeUserAction
+    {
+        return app(AnonymizeUserAction::class);
+    }
+
+    private function tableCount(string $table, User $user): int
+    {
+        return DB::table($table)->where('user_id', $user->id)->count();
+    }
+
+    public function test_anonymizing_a_primary_also_anonymizes_duplicates_and_skips_already_anonymized_members(): void
+    {
+        [$primary, $d1, $d2] = $this->makeGroup('g', 2);
+        DB::table('users')->where('id', $d2->id)->update(['anonymized_at' => '2026-01-01 00:00:00', 'name' => 'kept']);
+
+        $result = $this->action()->execute($d1);
+
+        $this->assertEqualsCanonicalizing([$primary->id, $d1->id], $result->userIds);
+        $this->assertSame(2, $result->count());
+        $this->assertNotNull($primary->fresh()->anonymized_at);
+        $this->assertNotNull($d1->fresh()->anonymized_at);
+        $this->assertSame('kept', $d2->fresh()->name);
+        $this->assertSame('2026-01-01 00:00:00', $d2->fresh()->anonymized_at->format('Y-m-d H:i:s'));
+    }
+
+    public function test_user_row_is_scrubbed_and_structural_columns_are_kept(): void
+    {
+        [$primary, $dup] = $this->makeGroup('s', 1);
+        $primary->alias = 'Bobby';
+        $primary->discord_profile = 'disc';
+        $primary->youtube_profile = 'yt';
+        $primary->twitch_profile = 'tw';
+        $primary->avatar_path = 'avatars/1/abc.png';
+        $primary->remember_token = 'remember';
+        $primary->group = 'Observer';
+        $primary->save();
+        $this->seedSideTables($primary);
+        $oldHash = $primary->fresh()->password;
+        $created = $primary->fresh()->created_at;
+
+        $this->action()->execute($primary);
+
+        $u = $primary->fresh();
+        $d = $dup->fresh();
+        $this->assertSame("Deleted User #{$u->id}", $u->name);
+        $this->assertSame("Deleted User #{$u->id}", $u->alias);
+        $this->assertSame("deleted+{$u->id}@invalid", $u->email);
+        $this->assertFalse(Hash::check('sgp', $u->password));
+        $this->assertNotSame($oldHash, $u->password);
+        $this->assertNull($u->remember_token);
+        $this->assertNull($u->discord_profile);
+        $this->assertNull($u->youtube_profile);
+        $this->assertNull($u->twitch_profile);
+        $this->assertNull($u->avatar_path);
+        $this->assertNull($u->ip_address_id);
+        $this->assertNotNull($u->anonymized_at);
+        $this->assertSame('Observer', $u->group);
+        $this->assertSame($created->timestamp, $u->created_at->timestamp);
+        $this->assertSame($primary->id, $d->primary_user_id);
+    }
+
+    public function test_players_get_distinct_deleted_names_and_player_caches_follow(): void
+    {
+        $user = $this->makeUser('bob');
+        $second = $this->makeLadder(2);
+        $p1 = $this->makePlayerWithGame($user, 'bob', $this->ladder, $this->history);
+        $p2 = $this->makePlayerForLadder('bobyr', $second, $user);
+        PlayerCache::forceCreate([
+            'ladder_history_id' => $this->history->id, 'player_id' => $p2->id, 'player_name' => 'bobyr',
+            'tier' => 1, 'points' => 1, 'wins' => 1, 'games' => 1, 'percentile' => 0, 'fps' => 0,
+        ]);
+
+        $this->action()->execute($user);
+
+        $n1 = $p1->fresh()->username;
+        $n2 = $p2->fresh()->username;
+        $this->assertMatchesRegularExpression('/^Deleted-[0-9a-f]{8}$/', $n1);
+        $this->assertMatchesRegularExpression('/^Deleted-[0-9a-f]{8}$/', $n2);
+        $this->assertNotSame($n1, $n2);
+        $this->assertSame([$n1], PlayerCache::where('player_id', $p1->id)->pluck('player_name')->all());
+        $this->assertSame([$n2], PlayerCache::where('player_id', $p2->id)->pluck('player_name')->all());
+    }
+
+    public function test_a_colliding_generated_name_is_skipped(): void
+    {
+        $user = $this->makeUser('bob');
+        $other = $this->makeUser('other');
+        $this->makePlayerForLadder('Deleted-aaaaaaaa', $this->ladder, $other);
+        $player = $this->makePlayerForLadder('bob', $this->ladder, $user);
+
+        $this->app->bind(PlayerNameGenerator::class, fn () => new class extends PlayerNameGenerator {
+            private array $queue = ['aaaaaaaa', 'bbbbbbbb'];
+            protected function randomSuffix(): string
+            {
+                return array_shift($this->queue);
+            }
+        });
+
+        $this->action()->execute($user);
+
+        $this->assertSame('Deleted-bbbbbbbb', $player->fresh()->username);
+    }
+
+    public function test_personal_side_tables_are_cleared_and_history_is_kept(): void
+    {
+        $user = $this->makeUser('bob');
+        $player = $this->makePlayerWithGame($user, 'bob', $this->ladder, $this->history);
+        $this->seedSideTables($user);
+        $this->makeActiveBan($user);
+        DB::table('user_ratings')->insert(['user_id' => $user->id, 'rating' => 1500, 'created_at' => now(), 'updated_at' => now()]);
+        $email = $user->email;
+        $before = [
+            'players' => $this->tableCount('players', $user),
+            'pgr' => DB::table('player_game_reports')->where('player_id', $player->id)->count(),
+            'ratings' => $this->tableCount('user_ratings', $user),
+            'bans' => $this->tableCount('bans', $user),
+        ];
+
+        $this->action()->execute($user);
+
+        foreach (['email_verifications', 'irc_associations', 'ip_address_histories', 'qm_user_ids'] as $table)
+        {
+            $this->assertSame(0, $this->tableCount($table, $user), $table);
+        }
+        $this->assertSame(0, DB::table('password_resets')->where('email', $email)->count());
+
+        $this->assertSame(1, $this->settingsCount($user));
+        $settings = UserSettings::where('user_id', $user->id)->first();
+        $this->assertEquals(0, $settings->is_anonymous);
+        $this->assertEquals(0, $settings->disabledPointFilter);
+        $this->assertEquals(1, $settings->match_ai);
+
+        $this->assertSame($before['players'], $this->tableCount('players', $user));
+        $this->assertSame($before['pgr'], DB::table('player_game_reports')->where('player_id', $player->id)->count());
+        $this->assertSame($before['ratings'], $this->tableCount('user_ratings', $user));
+        $this->assertSame($before['bans'], $this->tableCount('bans', $user));
+    }
+
+    public function test_queue_entries_of_the_group_are_deleted_and_others_remain(): void
+    {
+        [$primary, $dup] = $this->makeGroup('q', 1);
+        $other = $this->makeUser('stranger');
+        $mine = $this->makePlayerForLadder('mine', $this->ladder, $dup);
+        $theirs = $this->makePlayerForLadder('theirs', $this->ladder, $other);
+
+        foreach ([$mine, $theirs] as $p)
+        {
+            $qmp = $this->makeQmMatchPlayer($p, $this->ladder);
+            DB::table('qm_queue_entries')->insert([
+                'qm_match_player_id' => $qmp->id, 'ladder_history_id' => $this->history->id,
+                'rating' => 1, 'points' => 1, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        $this->assertSame(2, QmQueueEntry::count());
+
+        $this->action()->execute($primary);
+
+        $this->assertSame(1, QmQueueEntry::count());
+        $this->assertSame($theirs->id, QmQueueEntry::first()->qmPlayer->player_id);
+    }
+
+    public function test_avatar_file_is_deleted_after_commit(): void
+    {
+        $user = $this->makeUser('bob');
+        Storage::put('avatars/1/abc.png', 'img');
+        $user->avatar_path = 'avatars/1/abc.png';
+        $user->save();
+
+        $this->action()->execute($user);
+
+        Storage::assertMissing('avatars/1/abc.png');
+    }
+
+    public function test_completion_mail_goes_once_to_each_original_address(): void
+    {
+        [$primary, $dup] = $this->makeGroup('m', 1);
+        $pEmail = $primary->email;
+        $dEmail = $dup->email;
+
+        $this->action()->execute($primary);
+
+        Mail::assertSent(AccountAnonymizedMail::class, 2);
+        Mail::assertSent(AccountAnonymizedMail::class, fn ($m) => $m->hasTo($pEmail));
+        Mail::assertSent(AccountAnonymizedMail::class, fn ($m) => $m->hasTo($dEmail));
+        Mail::assertNotSent(AccountDeletionScheduledMail::class);
+    }
+
+    public function test_mailer_failure_keeps_the_anonymization_and_logs_only_the_user_id(): void
+    {
+        $user = $this->makeUser('bob');
+        $email = $user->email;
+        Mail::shouldReceive('to')->andThrow(new \RuntimeException('smtp down'));
+        Log::spy();
+
+        $result = $this->action()->execute($user);
+
+        $this->assertSame(1, $result->count());
+        $this->assertNotNull($user->fresh()->anonymized_at);
+        Log::shouldHaveReceived('error')->withArgs(
+            fn ($message) => str_contains($message, '#' . $user->id) && !str_contains($message, $email) && !str_contains($message, 'bob')
+        )->once();
+    }
+
+    public function test_a_failure_inside_the_transaction_rolls_everything_back(): void
+    {
+        [$primary, $dup] = $this->makeGroup('r', 1);
+        Storage::put('avatars/1/keep.png', 'img');
+        $primary->avatar_path = 'avatars/1/keep.png';
+        $primary->save();
+        $p1 = $this->makePlayerWithGame($primary, 'alpha', $this->ladder, $this->history);
+        $p2 = $this->makePlayerWithGame($dup, 'bravo', $this->ladder, $this->history);
+        $this->seedSideTables($primary);
+        $this->seedSideTables($dup, ['9.9.9.9'], ['zzz']);
+        $primaryBefore = $primary->fresh()->only(['name', 'email', 'password', 'anonymized_at']);
+
+        $this->app->bind(PlayerNameGenerator::class, fn () => new class extends PlayerNameGenerator {
+            private int $calls = 0;
+            public function uniqueDeletedName(): string
+            {
+                if (++$this->calls > 1)
+                {
+                    throw new \RuntimeException('second rename fails');
+                }
+                return parent::uniqueDeletedName();
+            }
+        });
+
+        try
+        {
+            $this->action()->execute($primary);
+            $this->fail('Expected the exception to propagate');
+        }
+        catch (\RuntimeException $e)
+        {
+            $this->assertSame('second rename fails', $e->getMessage());
+        }
+
+        $this->assertEquals($primaryBefore, $primary->fresh()->only(['name', 'email', 'password', 'anonymized_at']));
+        $this->assertNull($dup->fresh()->anonymized_at);
+        $this->assertSame('alpha', $p1->fresh()->username);
+        $this->assertSame('bravo', $p2->fresh()->username);
+        $this->assertSame(['alpha'], PlayerCache::where('player_id', $p1->id)->pluck('player_name')->all());
+        foreach ([$primary, $dup] as $u)
+        {
+            $this->assertSame(1, $this->tableCount('email_verifications', $u));
+            $this->assertSame(2 - ($u->id === $dup->id ? 1 : 0), $this->tableCount('ip_address_histories', $u));
+            $this->assertSame(1, $this->tableCount('qm_user_ids', $u));
+            $this->assertEquals(1, UserSettings::where('user_id', $u->id)->first()->is_anonymous);
+        }
+        Mail::assertNothingSent();
+        Storage::assertExists('avatars/1/keep.png');
+    }
+
+    public function test_running_twice_is_a_no_op_the_second_time(): void
+    {
+        $user = $this->makeUser('bob');
+        $this->action()->execute($user);
+        $snapshot = $user->fresh()->only(['name', 'email', 'password', 'anonymized_at']);
+        Mail::fake();
+
+        $result = $this->action()->execute($user->fresh());
+
+        $this->assertSame(0, $result->count());
+        $this->assertSame([], $result->userIds);
+        $this->assertEquals($snapshot, $user->fresh()->only(['name', 'email', 'password', 'anonymized_at']));
+        Mail::assertNothingSent();
+    }
+
+    public function test_active_ban_stores_only_hashes_of_email_ip_and_client_id(): void
+    {
+        $user = $this->makeUser('bob');
+        $user->email = ' Bob@Example.com ';
+        $user->save();
+        $this->seedSideTables($user);
+        $this->makeActiveBan($user);
+
+        $this->action()->execute($user);
+
+        $rows = BanEvasionHash::where('source_user_id', $user->id)->get();
+        $this->assertSame(1, $rows->where('type', 'email')->count());
+        $this->assertSame(2, $rows->where('type', 'ip')->count());
+        $this->assertSame(1, $rows->where('type', 'qm_user_id')->count());
+        $this->assertSame(hash_hmac('sha256', 'bob@example.com', 'test-secret'), $rows->firstWhere('type', 'email')->hash);
+        $this->assertSame(hash_hmac('sha256', '1.2.3.4', 'test-secret'), $rows->where('type', 'ip')->first()->hash);
+        foreach (['bob@example.com', '1.2.3.4', 'abc'] as $raw)
+        {
+            $this->assertSame(0, BanEvasionHash::where('hash', $raw)->count());
+        }
+    }
+
+    public function test_expired_ban_stores_no_hashes(): void
+    {
+        $user = $this->makeUser('bob');
+        $this->seedSideTables($user);
+        $this->makeActiveBan($user, now()->subDay());
+
+        $this->action()->execute($user);
+
+        $this->assertSame(0, BanEvasionHash::count());
+    }
+
+    public function test_a_duplicates_active_ban_stores_hashes_for_the_whole_group(): void
+    {
+        [$primary, $dup] = $this->makeGroup('b', 1);
+        $this->makeActiveBan($dup);
+
+        $this->action()->execute($primary);
+
+        $this->assertSame(1, BanEvasionHash::where('source_user_id', $primary->id)->where('type', 'email')->count());
+        $this->assertSame(1, BanEvasionHash::where('source_user_id', $dup->id)->where('type', 'email')->count());
+    }
+
+    public function test_player_name_cache_for_each_ladder_is_forgotten(): void
+    {
+        $user = $this->makeUser('bob');
+        $this->makePlayerForLadder('bob', $this->ladder, $user);
+        $key = "getPlayerNames/{$this->ladder->id}";
+        Cache::put($key, ['bob'], 600);
+
+        $this->action()->execute($user);
+
+        $this->assertFalse(Cache::has($key));
+    }
+}
