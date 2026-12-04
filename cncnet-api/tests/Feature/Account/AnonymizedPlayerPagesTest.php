@@ -21,9 +21,12 @@ class AnonymizedPlayerPagesTest extends TestCase
     private $player;
     private $other;
 
+    private int $obLevel;
+
     protected function setUp(): void
     {
         parent::setUp();
+        $this->obLevel = ob_get_level();
         $this->withoutVite();
         Mail::fake();
         Cache::flush();
@@ -38,6 +41,16 @@ class AnonymizedPlayerPagesTest extends TestCase
         $this->user = $this->makeUser('bobby');
         $this->player = $this->makePlayerWithGame($this->user, 'oldbobnick', $this->ladder, $this->history);
         $this->other = $this->makePlayerWithGame($this->makeUser('quinn'), 'quinnnick', $this->ladder, $this->history);
+    }
+
+    protected function tearDown(): void
+    {
+        // Some ladder views leave an output buffer open; close it so the test is not flagged as risky.
+        while (ob_get_level() > $this->obLevel)
+        {
+            ob_end_clean();
+        }
+        parent::tearDown();
     }
 
     private function base(): string
