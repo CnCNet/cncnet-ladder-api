@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Foundation\Auth\ResetsPasswords;
+use Illuminate\Http\Request;
 
 class ResetPasswordController extends Controller
 {
@@ -35,5 +36,13 @@ class ResetPasswordController extends Controller
     public function __construct()
     {
         $this->middleware('guest');
+    }
+
+    /**
+     * Anonymized accounts are never matched.
+     */
+    protected function credentials(Request $request)
+    {
+        return $request->only('email', 'password', 'password_confirmation', 'token') + ['anonymized' => fn ($query) => $query->whereNull('anonymized_at')];
     }
 }

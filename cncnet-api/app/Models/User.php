@@ -48,7 +48,50 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
 
     protected $casts = [
         'streams_on_youtube' => 'boolean',
+        'deletion_requested_at' => 'datetime',
+        'deletion_scheduled_for' => 'datetime',
+        'anonymized_at' => 'datetime',
     ];
+
+    private ?Carbon $memoGroupDeletionScheduledFor = null;
+    private bool $memoGroupDeletionResolved = false;
+
+    public function isAnonymized(): bool
+    {
+        return $this->anonymized_at !== null;
+    }
+
+    /**
+     * Earliest scheduled deletion date across the user's group (non-anonymized members only).
+     * One query, memoised per instance.
+     */
+    public function groupDeletionScheduledFor(): ?Carbon
+    {
+        if ($this->memoGroupDeletionResolved)
+        {
+            return $this->memoGroupDeletionScheduledFor;
+        }
+
+        $primaryId = $this->primaryId();
+        $value = User::where(function ($q) use ($primaryId)
+        {
+            $q->where('primary_user_id', $primaryId)->orWhere('id', $primaryId);
+        })
+            ->whereNull('anonymized_at')
+            ->whereNotNull('deletion_scheduled_for')
+            ->min('deletion_scheduled_for');
+
+        $this->memoGroupDeletionScheduledFor = $value ? Carbon::parse($value) : null;
+        $this->memoGroupDeletionResolved = true;
+
+        return $this->memoGroupDeletionScheduledFor;
+    }
+
+    public function forgetGroupDeletionMemo(): void
+    {
+        $this->memoGroupDeletionScheduledFor = null;
+        $this->memoGroupDeletionResolved = false;
+    }
 
     public function isAdmin()
     {
