@@ -41,12 +41,18 @@ class QmMapPickController extends Controller
 
             DB::transaction(function () use ($userId, $validated, $ladder, &$updated) {
                 foreach ($validated['mapChoices'] as $choice) {
-                    // Validate map belongs to ladder
-                    $map = QmMap::where('id', $choice['qm_map_id'])
-                        ->where('ladder_id', $validated['ladder_id'])
-                        ->first();
+                    // Validate map belongs to ladder via its map pool. The pool is
+                    // the source of truth: qm_maps.ladder_id can be stale on maps
+                    // copied by cloning a pool. Maps from the ladder's older pools
+                    // are accepted (a client may still show the previous pool
+                    // right after a rotation); matchmaking only reads picks for
+                    // maps in the current pool, so they are harmless.
+                    $belongsToLadder = QmMap::where('qm_maps.id', $choice['qm_map_id'])
+                        ->join('map_pools', 'map_pools.id', '=', 'qm_maps.map_pool_id')
+                        ->where('map_pools.ladder_id', $ladder->id)
+                        ->exists();
 
-                    if (!$map) {
+                    if (!$belongsToLadder) {
                         throw new \InvalidArgumentException(
                             "Map {$choice['qm_map_id']} does not belong to ladder {$validated['ladder_id']}"
                         );

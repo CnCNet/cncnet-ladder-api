@@ -38,20 +38,17 @@ class QmMap extends Model
     {
         parent::boot();
 
-        // Defensive fallback: Auto-set ladder_id from mapPool if missing
-        // Primary fix is in MapPoolController, but this catches edge cases
-        // (manual creation via tinker, imports, etc)
+        // Keep ladder_id in step with the map pool. Pools belong to one ladder,
+        // so the pool is the source of truth: cloned or moved maps would
+        // otherwise keep a stale ladder_id from the pool they were copied from.
         static::saving(function ($qmMap) {
-            if ((!$qmMap->ladder_id || $qmMap->ladder_id == 0) && $qmMap->map_pool_id) {
-                $mapPool = \App\Models\MapPool::find($qmMap->map_pool_id);
-                if ($mapPool && $mapPool->ladder_id) {
-                    $qmMap->ladder_id = $mapPool->ladder_id;
-                    \Illuminate\Support\Facades\Log::warning('QmMap auto-set ladder_id from mapPool (defensive fallback)', [
-                        'qm_map_id' => $qmMap->id,
-                        'map_pool_id' => $qmMap->map_pool_id,
-                        'ladder_id' => $qmMap->ladder_id,
-                    ]);
-                }
+            if (!$qmMap->map_pool_id) {
+                return;
+            }
+
+            $poolLadderId = \App\Models\MapPool::whereKey($qmMap->map_pool_id)->value('ladder_id');
+            if ($poolLadderId && (int) $qmMap->ladder_id !== (int) $poolLadderId) {
+                $qmMap->ladder_id = $poolLadderId;
             }
         });
     }
@@ -112,20 +109,6 @@ class QmMap extends Model
         }
 
         $qmMaps = $ladder->mapPool->maps;
-
-        // Safety check: Filter out any remaining orphan maps (ladder_id mismatch)
-        // Data should be clean now, but keep as defensive check
-        $qmMaps = $qmMaps->filter(function ($qmMap) use ($id) {
-            if ($qmMap->ladder_id != $id) {
-                \Illuminate\Support\Facades\Log::warning('QmMap in pool has wrong ladder_id', [
-                    'qm_map_id' => $qmMap->id,
-                    'qm_map_ladder_id' => $qmMap->ladder_id,
-                    'expected_ladder_id' => $id,
-                ]);
-                return false;
-            }
-            return true;
-        });
 
         return $qmMaps->map(function ($qmMap)
         {

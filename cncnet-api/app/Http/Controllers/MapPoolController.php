@@ -569,6 +569,7 @@ class MapPoolController extends Controller
         {
             $new_map = $map->replicate();
             $new_map->map_pool_id = $mapPool->id;
+            $new_map->ladder_id = $mapPool->ladder_id;
             $new_map->save();
         }
         $request->session()->flash('success', "Map Pool Cloned");

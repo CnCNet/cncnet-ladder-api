@@ -44,18 +44,20 @@ class MigrateMapPicksCommand extends Command
             $this->info('Filtering to users active in last 60 days (use --all to include everyone)');
         }
 
-        // Get the MOST RECENT QmMatchPlayer with map_sides_id for each user+ladder combination
-        // We use a subquery to find the latest qm_match_player.id per player_id+ladder_id
-        $latestMatchPlayerIds = QmMatchPlayer::select('player_id', 'ladder_id', DB::raw('MAX(id) as latest_id'))
-            ->whereNotNull('map_sides_id')
-            ->when($ladderId, fn($q) => $q->where('ladder_id', $ladderId))
+        // Get the MOST RECENT QmMatchPlayer with map_sides_id for each user+ladder combination.
+        // Picks are stored per user, so group by the user behind the handle, not by handle:
+        // a user with several handles on one ladder must get the settings from their latest match.
+        $latestMatchPlayerIds = QmMatchPlayer::select(DB::raw('MAX(qm_match_players.id) as latest_id'))
+            ->join('players', 'players.id', '=', 'qm_match_players.player_id')
+            ->whereNotNull('qm_match_players.map_sides_id')
+            ->when($ladderId, fn($q) => $q->where('qm_match_players.ladder_id', $ladderId))
             ->when(!$includeAll, function($q) {
                 // Filter to active users only (QM match in last 60 days)
                 $cutoffDate = now()->subDays(60);
                 $q->join('qm_matches', 'qm_match_players.qm_match_id', '=', 'qm_matches.id')
                   ->where('qm_matches.created_at', '>=', $cutoffDate);
             })
-            ->groupBy('player_id', 'ladder_id');
+            ->groupBy('players.user_id', 'qm_match_players.ladder_id');
 
         // Now fetch the actual QmMatchPlayer records for those IDs
         $query = QmMatchPlayer::whereIn('id', $latestMatchPlayerIds->pluck('latest_id'))
@@ -104,7 +106,7 @@ class MigrateMapPicksCommand extends Command
             [
                 ['Players processed', $stats['processed']],
                 ['Picks created', $stats['created']],
-                ['Picks skipped (already exist)', $stats['skipped']],
+                ['Picks skipped (user already has a pick for the map)', $stats['skipped']],
                 ['Errors', $stats['errors']],
             ]
         );
@@ -141,9 +143,10 @@ class MigrateMapPicksCommand extends Command
             return ['created' => 0, 'skipped' => 0];
         }
 
+        // Pool membership defines which maps belong to the ladder; qm_maps.ladder_id
+        // can be stale on maps copied by cloning a pool, so it is not filtered on.
         $qmMaps = $mapPool->maps()
             ->where('valid', true)
-            ->where('ladder_id', $ladder->id)
             ->orderBy('bit_idx')
             ->get();
 
