@@ -41,6 +41,20 @@ class PendingDeletionApiAccessTest extends TestCase
         $this->assertArrayNotHasKey('token', $response->json());
     }
 
+    public function test_token_endpoint_handler_is_refused_for_a_pending_user(): void
+    {
+        // The route's auth.basic.once middleware alias is not registered in this app,
+        // so the handler is exercised directly with the user authenticated.
+        $this->makePending();
+        $this->actingAs($this->user);
+
+        $response = app(\App\Http\Controllers\ApiAuthController::class)->getAuth(request());
+
+        $this->assertSame(403, $response->getStatusCode());
+        $this->assertSame('account_pending_deletion', $response->getData(true)['error']);
+        $this->assertArrayNotHasKey('token', $response->getData(true));
+    }
+
     public function test_refresh_with_a_token_issued_before_the_request_is_refused(): void
     {
         $headers = $this->jwtAuth($this->user);

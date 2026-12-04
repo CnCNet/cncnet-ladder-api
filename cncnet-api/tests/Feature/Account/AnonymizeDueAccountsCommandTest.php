@@ -77,6 +77,33 @@ class AnonymizeDueAccountsCommandTest extends TestCase
         $this->assertNull($user->fresh()->anonymized_at);
     }
 
+    public function test_a_user_who_cancels_after_selection_but_before_the_locked_read_is_skipped(): void
+    {
+        $user = $this->makeUser('bob');
+        $this->scheduleFor($user, now()->subMinute());
+        $fired = false;
+
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Database\Events\TransactionBeginning::class, function () use (&$fired, $user)
+        {
+            if ($fired)
+            {
+                return;
+            }
+            $fired = true;
+            DB::table('users')->where('id', $user->id)->update([
+                'deletion_requested_at' => null,
+                'deletion_scheduled_for' => null,
+            ]);
+        });
+
+        $this->artisan('accounts:anonymize-due')->assertExitCode(0);
+
+        $this->assertTrue($fired);
+        $this->assertNull($user->fresh()->anonymized_at);
+        $this->assertSame('bob', $user->fresh()->name);
+        Mail::assertNothingSent();
+    }
+
     public function test_a_group_with_two_overdue_members_is_anonymized_once(): void
     {
         [$primary, $dup] = $this->makeGroup('g', 1);

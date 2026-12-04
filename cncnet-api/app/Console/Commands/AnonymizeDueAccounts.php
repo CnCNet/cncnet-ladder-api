@@ -35,7 +35,7 @@ class AnonymizeDueAccounts extends Command
 
             try
             {
-                $result = $action->execute($user);
+                $result = $action->execute($user, true);
                 $done = array_merge($done, $result->userIds);
                 $count += $result->count();
             }

@@ -101,7 +101,7 @@ class AdminAnonymizeUserTest extends TestCase
             {
             }
 
-            public function execute(User $user): AnonymizationResult
+            public function execute(User $user, bool $onlyIfDue = false): AnonymizationResult
             {
                 return new AnonymizationResult([]);
             }

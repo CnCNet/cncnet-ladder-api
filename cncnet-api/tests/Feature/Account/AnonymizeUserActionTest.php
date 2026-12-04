@@ -442,8 +442,9 @@ class AnonymizeUserActionTest extends TestCase
         $player = $this->makePlayerForLadder('bobnick', $this->ladder, $user);
         $inner = null;
         $fired = false;
+        $nameFromFirstRun = null;
 
-        Event::listen(TransactionBeginning::class, function () use (&$fired, &$inner, $user)
+        Event::listen(TransactionBeginning::class, function () use (&$fired, &$inner, &$nameFromFirstRun, $user, $player)
         {
             if ($fired)
             {
@@ -451,6 +452,7 @@ class AnonymizeUserActionTest extends TestCase
             }
             $fired = true;
             $inner = $this->action()->execute($user->fresh());
+            $nameFromFirstRun = $player->fresh()->username;
         });
 
         $result = $this->action()->execute($user);
@@ -464,7 +466,8 @@ class AnonymizeUserActionTest extends TestCase
         $this->assertSame(1, $rows->where('type', 'email')->count());
         $this->assertSame(2, $rows->where('type', 'ip')->count());
         $this->assertSame(1, $rows->where('type', 'qm_user_id')->count());
-        $this->assertMatchesRegularExpression('/^Deleted-[0-9a-f]{8}$/', $player->fresh()->username);
+        $this->assertMatchesRegularExpression('/^Deleted-[0-9a-f]{8}$/', $nameFromFirstRun);
+        $this->assertSame($nameFromFirstRun, $player->fresh()->username);
     }
 
     public function test_the_group_is_read_with_a_locking_select_inside_the_transaction(): void

@@ -33,14 +33,23 @@ class AnonymizeUserAction
     ) {
     }
 
-    public function execute(User $user): AnonymizationResult
+    /**
+     * @param bool $onlyIfDue Scheduled path: skip unless a member's deletion is still pending and due
+     *                        when read under the lock (the user may have cancelled in the meantime).
+     */
+    public function execute(User $user, bool $onlyIfDue = false): AnonymizationResult
     {
-        $captured = DB::transaction(function () use ($user)
+        $captured = DB::transaction(function () use ($user, $onlyIfDue)
         {
             $group = $this->lockGroup($user);
             $members = $group->filter(fn (User $u) => !$u->isAnonymized())->values();
 
             if ($members->isEmpty())
+            {
+                return null;
+            }
+
+            if ($onlyIfDue && !$members->contains(fn (User $u) => $u->deletion_scheduled_for !== null && $u->deletion_scheduled_for <= now()))
             {
                 return null;
             }

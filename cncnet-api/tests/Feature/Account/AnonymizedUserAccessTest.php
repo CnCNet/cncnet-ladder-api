@@ -81,4 +81,23 @@ class AnonymizedUserAccessTest extends TestCase
         Notification::assertNothingSent();
         $this->assertSame(0, DB::table('password_resets')->where('email', "deleted+{$user->id}@invalid")->count());
     }
+
+    public function test_password_reset_submit_is_refused_for_an_anonymized_user(): void
+    {
+        $user = $this->anonymize($this->makeUser('bob'));
+        $email = "deleted+{$user->id}@invalid";
+        $token = \Illuminate\Support\Facades\Password::broker()->createToken($user);
+        $passwordBefore = $user->password;
+
+        $this->post('/auth/password/reset', [
+            'token' => $token,
+            'email' => $email,
+            'password' => 'brand-new-pass',
+            'password_confirmation' => 'brand-new-pass',
+        ]);
+
+        $fresh = $user->fresh();
+        $this->assertSame($passwordBefore, $fresh->password);
+        $this->assertFalse(Hash::check('brand-new-pass', $fresh->password));
+    }
 }
