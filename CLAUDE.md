@@ -59,8 +59,13 @@ docker exec dev_cncnet_ladder_app php artisan test
 docker compose build
 
 # Clear config cache after deployment
-docker exec cncnet_ladder_app php artisan config:cache
+docker exec cncnet_ladder_app_prod php artisan config:cache
+
+# Run database migrations (the deploy workflow does not run them)
+docker exec cncnet_ladder_app_prod php artisan migrate --force
 ```
+
+Production container names are `cncnet_ladder_<service>${ENV_SUFFIX}` (see `docker-compose.yml`); on prod `ENV_SUFFIX=_prod`, e.g. `cncnet_ladder_app_prod`, `cncnet_ladder_scheduler_prod`.
 
 ## Architecture & Code Structure
 
