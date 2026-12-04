@@ -80,3 +80,33 @@
         cursor: help;
     }
 }
+
+// Award cards: checkerboard of the table's stripe colour and the page background,
+// so neighbouring cards are easy to tell apart. The pattern is per breakpoint
+// because the grid is col-12 / col-md-6 / col-xl-4: with an odd column count,
+// odd/even already gives a checkerboard; with 2 columns it would give stripes.
+$event-card-stripe: #2c3034; // .table-dark.table-striped odd-row colour
+
+.ladder-event .event-award-card
+{
+    background-color: transparent;
+}
+
+.ladder-event .event-award-grid > :nth-child(odd) .event-award-card
+{
+    background-color: $event-card-stripe;
+}
+
+@media (min-width: 768px) and (max-width: 1199.98px)
+{
+    .ladder-event .event-award-grid > :nth-child(odd) .event-award-card
+    {
+        background-color: transparent;
+    }
+
+    .ladder-event .event-award-grid > :nth-child(4n+1) .event-award-card,
+    .ladder-event .event-award-grid > :nth-child(4n+4) .event-award-card
+    {
+        background-color: $event-card-stripe;
+    }
+}
