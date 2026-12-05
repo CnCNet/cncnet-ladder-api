@@ -805,6 +805,12 @@ class AdminController extends Controller
             return redirect()->back()->with('error', 'Staff accounts and your own account cannot be anonymized.');
         }
 
+        $typed = $request->input('confirm_name');
+        if (!is_string($typed) || trim($typed) === '' || trim($typed) !== trim($target->name))
+        {
+            return redirect()->back()->with('error', "The name you typed does not match {$target->name}. Nothing was changed.");
+        }
+
         $result = $action->execute($target);
 
         if ($result->count() === 0)

@@ -5,11 +5,18 @@ $tertiary: #ffb300;
 $color-green: #00ff8a;
 $color-lost: #ff0068;
 
+$danger: #eb3647;
+$warning: #eb6d36;
+$color-danger-hover: shade-color($danger, 20%);
+$danger-zone-bg: #1a0a0d;
+
 $theme-colors: (
   "primary": $primary,
   "secondary": $secondary,
   "success": $color-green,
-  "info": $tertiary
+  "info": $tertiary,
+  "warning": $warning,
+  "danger": $danger
 ) !default;
 
 // Typography
