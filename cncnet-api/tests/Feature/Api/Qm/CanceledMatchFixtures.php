@@ -112,4 +112,27 @@ trait CanceledMatchFixtures
 
         return $row;
     }
+
+    /**
+     * Writes a roster from the given players (and observers) of a fixture match.
+     *
+     * @param array<int, Player> $players
+     * @param array<int, Player> $observers
+     */
+    protected function setRoster(QmMatch $qmMatch, array $players, array $observers = []): void
+    {
+        $roster = [];
+        $color = 0;
+        foreach ($players as $player)
+        {
+            $roster[] = ['player_id' => $player->id, 'username' => $player->username, 'color' => ++$color, 'team' => null, 'is_observer' => false];
+        }
+        foreach ($observers as $player)
+        {
+            $roster[] = ['player_id' => $player->id, 'username' => $player->username, 'color' => 5, 'team' => 'observer', 'is_observer' => true];
+        }
+
+        $qmMatch->roster = $roster;
+        $qmMatch->save();
+    }
 }

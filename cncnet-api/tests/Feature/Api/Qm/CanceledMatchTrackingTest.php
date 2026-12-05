@@ -180,6 +180,139 @@ class CanceledMatchTrackingTest extends TestCase
         $this->assertSame('failed_launch', $this->classifyMatch($m));
     }
 
+    // ---- Model: per-player labels ----
+
+    private function pd(string $name, ?string $state, ?string $spawned = null, ?int $exited = null): array
+    {
+        return ['player_id' => 1, 'username' => $name, 'color' => 1, 'last_state' => $state, 'spawned_at' => $spawned, 'finished_at' => null, 'exited_after_seconds' => $exited];
+    }
+
+    public function test_player_labels_mark_only_cancelers_on_player_canceled_rows(): void
+    {
+        $data = [$this->pd('Rateater69', 'NotReached'), $this->pd('_', 'NotReady'), $this->pd('OckyTheWeak', 'NotReached'), $this->pd('NoCounter', 'NotReached')];
+        $this->assertSame([null, 'canceled', null, null], QmCanceledMatch::playerLabels($data, 'player_canceled', '_'));
+
+        $legacy = [['username' => 'A', 'color' => 1], ['username' => 'B', 'color' => 2]];
+        $this->assertSame(['canceled', null], QmCanceledMatch::playerLabels($legacy, 'player_canceled', 'A'));
+    }
+
+    public function test_player_labels_mark_only_outliers_on_connection_failed_rows(): void
+    {
+        $data = [$this->pd('A', 'Reached'), $this->pd('B', 'Reached'), $this->pd('C', 'NotReached'), $this->pd('D', 'Reached')];
+        $this->assertSame([null, null, 'Not reached', null], QmCanceledMatch::playerLabels($data, 'connection_failed', null));
+    }
+
+    public function test_player_labels_are_empty_when_all_connection_failed_states_match(): void
+    {
+        $data = [$this->pd('A', 'Ready'), $this->pd('B', 'Ready')];
+        $this->assertSame([null, null], QmCanceledMatch::playerLabels($data, 'connection_failed', null));
+    }
+
+    public function test_player_labels_treat_missing_state_as_its_own_value(): void
+    {
+        $data = [$this->pd('A', 'Reached'), $this->pd('B', 'Reached'), $this->pd('C', 'Reached'), $this->pd('D', null)];
+        $this->assertSame([null, null, null, 'No status'], QmCanceledMatch::playerLabels($data, 'connection_failed', null));
+    }
+
+    public function test_player_labels_on_connection_failed_tie(): void
+    {
+        $this->assertSame(['Not reached', 'Reached'], QmCanceledMatch::playerLabels(
+            [$this->pd('A', 'NotReached'), $this->pd('B', 'Reached')], 'connection_failed', null));
+
+        $this->assertSame(['Not reached', 'Not reached', 'Reached', 'Reached'], QmCanceledMatch::playerLabels(
+            [$this->pd('A', 'NotReached'), $this->pd('B', 'NotReached'), $this->pd('C', 'Reached'), $this->pd('D', 'Reached')], 'connection_failed', null));
+
+        $this->assertSame(['Not reached', 'Reached', null], QmCanceledMatch::playerLabels(
+            [$this->pd('A', 'NotReached'), $this->pd('B', 'Reached'), ['username' => 'Legacy', 'color' => 1]], 'connection_failed', null));
+    }
+
+    public function test_player_labels_show_exit_time_and_spawned_on_load_aborted_rows(): void
+    {
+        $t = '2026-12-05T10:00:00+00:00';
+        $data = [$this->pd('A', 'GameFinished', $t, 21), $this->pd('B', 'GameSpawned', $t), $this->pd('C', 'Reached'), $this->pd('D', 'GameFinished', $t, 0)];
+        $this->assertSame(['exited 21s', 'spawned', null, 'exited 0s'], QmCanceledMatch::playerLabels($data, 'load_aborted', null));
+    }
+
+    public function test_player_labels_are_empty_on_failed_launch_and_unknown_reasons(): void
+    {
+        $data = [$this->pd('A', 'Reached'), $this->pd('B', 'Ready')];
+        $this->assertSame([null, null], QmCanceledMatch::playerLabels($data, 'failed_launch', null));
+        $this->assertSame([null, null], QmCanceledMatch::playerLabels($data, '', null));
+    }
+
+    // ---- Service: roster ----
+
+    public function test_player_data_includes_roster_player_without_row_or_states(): void
+    {
+        [$m, $p] = $this->makeNoReportMatch(4, now()->subMinutes(30));
+        $this->setRoster($m, [$p[1], $p[2], $p[3], $p[4]]);
+        $t = now()->subMinutes(29);
+        foreach ([1, 2, 3] as $i) foreach (['Ready', 'Reached'] as $s) $this->addState($p[$i], $m, $s, $t);
+        $this->dropMatchPlayer($p[4], $m);
+
+        $data = $this->playerData($m->fresh());
+
+        $this->assertSame([$p[1]->id, $p[2]->id, $p[3]->id, $p[4]->id], array_column($data, 'player_id'));
+        $this->assertSame($p[4]->username, $data[3]['username']);
+        $this->assertSame(4, $data[3]['color']);
+        $this->assertNull($data[3]['last_state']);
+    }
+
+    public function test_detector_lists_roster_player_without_row_or_states(): void
+    {
+        [$m, $p] = $this->makeNoReportMatch(4, now()->subMinutes(30));
+        $this->setRoster($m, [$p[1], $p[2], $p[3], $p[4]]);
+        $t = now()->subMinutes(29);
+        foreach ([1, 2, 3] as $i) foreach (['Ready', 'Reached'] as $s) $this->addState($p[$i], $m, $s, $t);
+        $this->dropMatchPlayer($p[4], $m);
+
+        $this->detect();
+
+        $row = QmCanceledMatch::where('qm_match_id', $m->id)->firstOrFail();
+        $this->assertCount(4, $row->player_data);
+        $this->assertEqualsCanonicalizing(
+            array_map(fn($x) => $x->username, [$p[1], $p[2], $p[3], $p[4]]),
+            explode(',', $row->affected_player_usernames)
+        );
+    }
+
+    public function test_roster_observer_is_excluded_after_row_deletion(): void
+    {
+        [$m, $p] = $this->makeNoReportMatch(3, now()->subMinutes(30));
+        $this->setRoster($m, [$p[1], $p[2]], [$p[3]]);
+        $t = now()->subMinutes(29);
+        foreach ([1, 2] as $i) foreach (['Ready', 'Reached'] as $s) $this->addState($p[$i], $m, $s, $t);
+        $this->addState($p[3], $m, 'GameSpawned', $t);
+        $this->dropMatchPlayer($p[3], $m);
+
+        $m = $m->fresh();
+        $this->assertNotContains($p[3]->id, array_column($this->playerData($m), 'player_id'));
+        $this->assertSame('failed_launch', $this->classifyMatch($m));
+    }
+
+    public function test_state_only_player_follows_roster_players(): void
+    {
+        [$m, $p] = $this->makeNoReportMatch(3, now()->subMinutes(30));
+        $this->setRoster($m, [$p[1], $p[2]]);
+        $this->dropMatchPlayer($p[3], $m);
+        $this->addState($p[3], $m, 'Ready', now()->subMinutes(29));
+
+        $data = $this->playerData($m->fresh());
+
+        $this->assertSame([$p[1]->id, $p[2]->id, $p[3]->id], array_column($data, 'player_id'));
+        $this->assertNull($data[2]['color']);
+    }
+
+    public function test_null_roster_falls_back_to_current_participants(): void
+    {
+        [$m, $p] = $this->makeNoReportMatch(4, now()->subMinutes(30));
+        $t = now()->subMinutes(29);
+        foreach ([1, 2, 3] as $i) $this->addState($p[$i], $m, 'Ready', $t);
+        $this->dropMatchPlayer($p[4], $m);
+
+        $this->assertCount(3, $this->playerData($m->fresh()));
+    }
+
     // ---- Service: player data ----
 
     public function test_player_data_includes_player_whose_match_player_row_was_deleted(): void
@@ -444,6 +577,7 @@ class CanceledMatchTrackingTest extends TestCase
         [$m1, $p1] = $this->makeNoReportMatch(2, now()->subMinutes(30));
         $this->addState($p1[1], $m1, 'Ready', now()->subMinutes(29));
         $this->addState($p1[2], $m1, 'Ready', now()->subMinutes(29));
+        $this->setRoster($m1, [$p1[1], $p1[2]]);
         $this->dropMatchPlayer($p1[2], $m1);
 
         $single = $this->countDetectorQueries();
@@ -454,6 +588,7 @@ class CanceledMatchTrackingTest extends TestCase
             [$m, $p] = $this->makeNoReportMatch(2, now()->subMinutes(30));
             $this->addState($p[1], $m, 'Ready', now()->subMinutes(29));
             $this->addState($p[2], $m, 'Ready', now()->subMinutes(29));
+            $this->setRoster($m, [$p[1], $p[2]]);
             $this->dropMatchPlayer($p[2], $m);
         }
 
@@ -496,17 +631,47 @@ class CanceledMatchTrackingTest extends TestCase
             ->assertSee('Failed Launch');
     }
 
-    public function test_page_shows_neutral_state_labels(): void
+    public function test_page_labels_only_cancelers_on_player_canceled_rows(): void
+    {
+        [$m] = $this->makeNoReportMatch(2, now()->subMinutes(30));
+        $entry = fn($n, $state) => ['player_id' => 1, 'username' => $n, 'color' => 1, 'last_state' => $state, 'spawned_at' => null, 'finished_at' => null, 'exited_after_seconds' => null];
+        $this->cancelRow($m, ['reason' => 'player_canceled', 'canceled_by_usernames' => '_', 'player_data' => [
+            $entry('Rateater69', 'NotReached'), $entry('_', 'NotReady'), $entry('OckyTheWeak', 'NotReached'), $entry('NoCounter', 'NotReached'),
+        ]]);
+
+        $this->page()->assertOk()
+            ->assertSeeInOrder(['Rateater69', '_', '(canceled)', 'OckyTheWeak', 'NoCounter'])
+            ->assertDontSee('Not reached')
+            ->assertDontSee('(Canceled)', false);
+    }
+
+    public function test_page_labels_only_differing_states_on_connection_failed_rows(): void
+    {
+        [$m] = $this->makeNoReportMatch(2, now()->subMinutes(30));
+        $entry = fn($n, $state) => ['player_id' => 1, 'username' => $n, 'color' => 1, 'last_state' => $state, 'spawned_at' => null, 'finished_at' => null, 'exited_after_seconds' => null];
+        $this->cancelRow($m, ['reason' => 'connection_failed', 'player_data' => [
+            $entry('PA', 'Reached'), $entry('PB', 'Reached'), $entry('PC', 'Reached'), $entry('PD', 'NotReached'),
+        ]]);
+
+        $this->page()->assertOk()
+            ->assertSee('(Not reached)', false)
+            ->assertDontSee('(Reached)', false);
+    }
+
+    public function test_page_shows_exit_time_and_spawned_on_load_aborted_rows(): void
     {
         [$m] = $this->makeNoReportMatch(2, now()->subMinutes(30));
         $this->cancelRow($m, ['reason' => 'load_aborted', 'player_data' => [
-            ['player_id' => 1, 'username' => 'AlphaPlayer', 'color' => 1, 'last_state' => 'GameFinished', 'spawned_at' => null, 'finished_at' => null, 'exited_after_seconds' => 21],
-            ['player_id' => 2, 'username' => 'BetaPlayer', 'color' => null, 'last_state' => 'Reached', 'spawned_at' => null, 'finished_at' => null, 'exited_after_seconds' => null],
+            ['player_id' => 1, 'username' => 'AlphaPlayer', 'color' => 1, 'last_state' => 'GameFinished', 'spawned_at' => '2026-12-05T10:00:00+00:00', 'finished_at' => '2026-12-05T10:00:21+00:00', 'exited_after_seconds' => 21],
+            ['player_id' => 2, 'username' => 'BetaPlayer', 'color' => 2, 'last_state' => 'GameSpawned', 'spawned_at' => '2026-12-05T10:00:00+00:00', 'finished_at' => null, 'exited_after_seconds' => null],
+            ['player_id' => 3, 'username' => 'GammaPlayer', 'color' => 3, 'last_state' => 'Reached', 'spawned_at' => null, 'finished_at' => null, 'exited_after_seconds' => null],
         ]]);
 
         $response = $this->page()->assertOk()
-            ->assertSee('Exited after 21s')
-            ->assertSee('Reached');
+            ->assertSee('(exited 21s)', false)
+            ->assertSee('(spawned)', false)
+            ->assertDontSee('(Reached)', false)
+            ->assertDontSee('Exited after');
 
         $content = strtolower($response->getContent());
         foreach (['culprit', 'suspect', 'blame'] as $word)
@@ -515,14 +680,32 @@ class CanceledMatchTrackingTest extends TestCase
         }
     }
 
-    public function test_page_shows_spawned_without_exit_time(): void
+    public function test_page_shows_no_labels_on_failed_launch_rows(): void
     {
         [$m] = $this->makeNoReportMatch(2, now()->subMinutes(30));
-        $this->cancelRow($m, ['reason' => 'load_aborted', 'player_data' => [
-            ['player_id' => 1, 'username' => 'AlphaPlayer', 'color' => 1, 'last_state' => 'GameSpawned', 'spawned_at' => null, 'finished_at' => null, 'exited_after_seconds' => null],
+        $this->cancelRow($m, ['reason' => 'failed_launch', 'player_data' => [
+            ['player_id' => 1, 'username' => 'AlphaPlayer', 'color' => 1, 'last_state' => 'Reached', 'spawned_at' => null, 'finished_at' => null, 'exited_after_seconds' => null],
+            ['player_id' => 2, 'username' => 'BetaPlayer', 'color' => 2, 'last_state' => 'Ready', 'spawned_at' => null, 'finished_at' => null, 'exited_after_seconds' => null],
         ]]);
 
-        $this->page()->assertOk()->assertSee('(Spawned)', false)->assertDontSee('Exited');
+        $this->page()->assertOk()
+            ->assertDontSee('(Reached)', false)
+            ->assertDontSee('(Ready)', false);
+    }
+
+    public function test_page_shows_no_status_for_roster_player_without_states_on_connection_failed_page(): void
+    {
+        [$m, $p] = $this->makeNoReportMatch(4, now()->subMinutes(30));
+        $this->setRoster($m, [$p[1], $p[2], $p[3], $p[4]]);
+        $t = now()->subMinutes(29);
+        foreach ([1, 2, 3] as $i) $this->addState($p[$i], $m, 'NotReached', $t);
+        $this->dropMatchPlayer($p[4], $m);
+
+        $this->detect();
+
+        $this->page()->assertOk()
+            ->assertSeeInOrder([$p[3]->username, $p[4]->username, '(No status)'])
+            ->assertSee('Connection Failed');
     }
 
     public function test_page_renders_legacy_rows(): void

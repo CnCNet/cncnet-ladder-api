@@ -55,9 +55,28 @@ class QmCanceledMatchService
      */
     public function recoveredPlayerIds(QmMatch $qmMatch, Collection $states): array
     {
-        $known = $qmMatch->players->pluck('player_id')->all();
+        $known = array_merge(
+            $qmMatch->players->pluck('player_id')->all(),
+            array_column($qmMatch->roster ?? [], 'player_id')
+        );
 
         return $states->pluck('player_id')->unique()->diff($known)->values()->all();
+    }
+
+    /**
+     * Observers from the live players and from the roster (their row may have been deleted).
+     */
+    private function observerIds(QmMatch $qmMatch): array
+    {
+        $fromRoster = collect($qmMatch->roster ?? [])
+            ->filter(fn($entry) => !empty($entry['is_observer']))
+            ->pluck('player_id')
+            ->all();
+
+        return array_values(array_unique(array_merge(
+            $qmMatch->players->where('is_observer', true)->pluck('player_id')->all(),
+            $fromRoster
+        )));
     }
 
     /**
@@ -65,7 +84,7 @@ class QmCanceledMatchService
      */
     private function participantStates(QmMatch $qmMatch, Collection $states): Collection
     {
-        $observerIds = $qmMatch->players->where('is_observer', true)->pluck('player_id')->all();
+        $observerIds = $this->observerIds($qmMatch);
 
         return $states->reject(fn($state) => in_array($state->player_id, $observerIds))->values();
     }
@@ -104,9 +123,32 @@ class QmCanceledMatchService
         $states = $this->participantStates($qmMatch, $states);
         $statesByPlayer = $states->groupBy('player_id');
 
+        $observerIds = $this->observerIds($qmMatch);
         $participants = [];
+        $listed = [];
+
+        foreach ($qmMatch->roster ?? [] as $entry)
+        {
+            $playerId = $entry['player_id'] ?? null;
+            if ($playerId === null || in_array($playerId, $observerIds) || in_array($playerId, $listed))
+            {
+                continue;
+            }
+            $listed[] = $playerId;
+            $participants[] = [
+                'player_id' => $playerId,
+                'username' => $entry['username'] ?? 'Unknown',
+                'color' => $entry['color'] ?? null,
+            ];
+        }
+
         foreach ($qmMatch->players->where('is_observer', false)->sortBy('id') as $qmPlayer)
         {
+            if (in_array($qmPlayer->player_id, $listed))
+            {
+                continue;
+            }
+            $listed[] = $qmPlayer->player_id;
             $participants[] = [
                 'player_id' => $qmPlayer->player_id,
                 'username' => $qmPlayer->player->username ?? 'Unknown',
@@ -114,7 +156,7 @@ class QmCanceledMatchService
             ];
         }
 
-        $known = $qmMatch->players->pluck('player_id')->all();
+        $known = array_merge($qmMatch->players->pluck('player_id')->all(), $listed);
         foreach ($states->pluck('player_id')->unique() as $playerId)
         {
             if (in_array($playerId, $known))

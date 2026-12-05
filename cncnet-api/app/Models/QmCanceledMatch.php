@@ -104,4 +104,77 @@ class QmCanceledMatch extends Model {
             default => 'No status',
         };
     }
+
+    /**
+     * Decides which player entries get a label on the canceled matches page.
+     *
+     * @param array<int, array> $playerData the row's player_data (list)
+     * @param string|null $canceledBy the row's canceled_by_usernames (comma-joined)
+     * @return array<int, ?string> label text without brackets per entry index, or null for no label
+     */
+    public static function playerLabels(array $playerData, ?string $reason, ?string $canceledBy): array
+    {
+        $labels = array_fill(0, count($playerData), null);
+        $playerData = array_values($playerData);
+
+        switch ($reason)
+        {
+            case self::REASON_PLAYER_CANCELED:
+                $cancelers = array_filter(explode(',', (string) $canceledBy));
+                foreach ($playerData as $i => $entry)
+                {
+                    if (in_array($entry['username'] ?? null, $cancelers, true))
+                    {
+                        $labels[$i] = 'canceled';
+                    }
+                }
+                break;
+
+            case self::REASON_CONNECTION_FAILED:
+                $counts = [];
+                foreach ($playerData as $entry)
+                {
+                    if (array_key_exists('last_state', $entry))
+                    {
+                        $key = $entry['last_state'] ?? '__none__';
+                        $counts[$key] = ($counts[$key] ?? 0) + 1;
+                    }
+                }
+                if (count($counts) <= 1)
+                {
+                    break;
+                }
+                $max = max($counts);
+                $modes = array_keys(array_filter($counts, fn($c) => $c === $max));
+                $tie = count($modes) > 1;
+                foreach ($playerData as $i => $entry)
+                {
+                    if (!array_key_exists('last_state', $entry))
+                    {
+                        continue;
+                    }
+                    $key = $entry['last_state'] ?? '__none__';
+                    if ($tie || $key !== $modes[0])
+                    {
+                        $labels[$i] = self::stateLabel($entry);
+                    }
+                }
+                break;
+
+            case self::REASON_LOAD_ABORTED:
+                foreach ($playerData as $i => $entry)
+                {
+                    if (empty($entry['spawned_at']))
+                    {
+                        continue;
+                    }
+                    $labels[$i] = isset($entry['exited_after_seconds'])
+                        ? 'exited ' . $entry['exited_after_seconds'] . 's'
+                        : 'spawned';
+                }
+                break;
+        }
+
+        return $labels;
+    }
 }

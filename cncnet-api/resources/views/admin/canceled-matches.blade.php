@@ -69,7 +69,7 @@
                     @foreach ($canceled_matches as $canceled_match)
                         @php
                             $playerData = $canceled_match->player_data ?? [];
-                            $canceledByList = $canceled_match->canceled_by ? explode(',', $canceled_match->canceled_by) : [];
+                            $labels = \App\Models\QmCanceledMatch::playerLabels(is_array($playerData) ? $playerData : [], $canceled_match->reason, $canceled_match->canceled_by);
                         @endphp
                         <tr title="QM Match ID: {{ $canceled_match->qm_match_id }}">
                             <td>{{ $canceled_match->created_at->format('F j, Y, g:i a T') }}</td>
@@ -82,15 +82,10 @@
                                     @foreach($playerData as $player)
                                         @php
                                             $color = \App\Models\QmCanceledMatch::getColorForId($player['color'] ?? null);
-                                            $stateLabel = \App\Models\QmCanceledMatch::stateLabel($player);
                                             $username = $player['username'] ?? 'Unknown';
-                                            $isCanceler = in_array($username, $canceledByList);
+                                            $label = $labels[$loop->index] ?? null;
                                         @endphp
-                                        @if($stateLabel !== null)
-                                            <span style="color: {{ $color }}; font-weight: bold;">{{ $username }}</span> <small style="color: #999;">({{ $stateLabel }})</small>@if(!$loop->last), @endif
-                                        @else
-                                        <span style="color: {{ $color }}; font-weight: bold;">{{ $username }}@if($isCanceler && $canceled_match->reason === 'player_canceled')<small style="color: #999;"> (canceled)</small>@endif</span>@if(!$loop->last), @endif
-                                        @endif
+                                        <span style="color: {{ $color }}; font-weight: bold;">{{ $username }}</span>@if($label !== null) <small style="color: #999;">({{ $label }})</small>@endif{{ $loop->last ? '' : ', ' }}
                                     @endforeach
                                 @else
                                     {{-- Fallback to legacy comma-separated format --}}

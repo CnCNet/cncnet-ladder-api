@@ -74,6 +74,22 @@ class BackfillCanceledMatchesTest extends TestCase
         $this->assertCount(2, $row->fresh()->player_data);
     }
 
+    public function test_backfill_adds_roster_players(): void
+    {
+        $t = now()->subDay();
+        [$m, $p] = $this->makeNoReportMatch(2, $t);
+        $this->setRoster($m, [$p[1], $p[2]]);
+        $this->dropMatchPlayer($p[2], $m);
+        $row = $this->cancelRow($m, ['created_at' => $t, 'player_data' => [['username' => $p[1]->username, 'color' => 1]]]);
+
+        $this->backfill()->assertSuccessful();
+
+        $data = $row->fresh()->player_data;
+        $this->assertCount(2, $data);
+        $this->assertSame($p[2]->username, $data[1]['username']);
+        $this->assertNull($data[1]['last_state']);
+    }
+
     public function test_backfill_keeps_player_data_when_nothing_can_be_rebuilt(): void
     {
         $t = now()->subDay();
