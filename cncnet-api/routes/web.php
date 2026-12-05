@@ -23,7 +23,8 @@ Route::get('/ranking', [\App\Http\Controllers\RankingController::class, 'getInde
 Route::get('/news', [\App\Http\Controllers\NewsController::class, 'getNews']);
 Route::get('/news/{slug}', [\App\Http\Controllers\NewsController::class, 'getNewsBySlug']);
 // Route::get("/stats", "SiteController@getStats");
-Route::get('/canceledMatches/{ladderAbbreviation}', [\App\Http\Controllers\LadderController::class, 'getCanceledMatches']);
+Route::get('/canceledMatches/{ladderAbbreviation}', [\App\Http\Controllers\LadderController::class, 'getCanceledMatches'])
+    ->middleware('cache.short.public');
 
 # Ladder event dashboards (precomputed payload; 60s public cache)
 Route::get('/events/{slug}', [\App\Http\Controllers\EventController::class, 'show'])
