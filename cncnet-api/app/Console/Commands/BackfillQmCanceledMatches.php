@@ -32,17 +32,21 @@ class BackfillQmCanceledMatches extends Command
         $reclassified = 0;
         $rebuilt = 0;
 
-        // Merge duplicates
-        $duplicateMatchIds = QmCanceledMatch::where('created_at', '>=', $since)
+        // Merge duplicates: matches with a row in the window and more than one row in total
+        $duplicateMatchIds = QmCanceledMatch::whereIn('qm_match_id', function ($query) use ($since) {
+                $query->select('qm_match_id')
+                    ->from('qm_canceled_matches')
+                    ->where('created_at', '>=', $since);
+            })
             ->groupBy('qm_match_id')
             ->havingRaw('COUNT(*) > 1')
             ->pluck('qm_match_id');
 
         foreach ($duplicateMatchIds as $matchId)
         {
-            DB::transaction(function () use ($matchId, $since, $dryRun, &$mergedMatches, &$deletedRows) {
+            DB::transaction(function () use ($matchId, $dryRun, &$mergedMatches, &$deletedRows) {
+                // All rows of the match, also those older than the window, so the oldest row is kept
                 $rows = QmCanceledMatch::where('qm_match_id', $matchId)
-                    ->where('created_at', '>=', $since)
                     ->orderBy('id')
                     ->get();
 

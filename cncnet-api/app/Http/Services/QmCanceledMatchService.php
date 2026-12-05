@@ -3,6 +3,7 @@
 namespace App\Http\Services;
 
 use App\Models\Player;
+use App\Models\QmLadderRules;
 use App\Models\QmCanceledMatch;
 use App\Models\QmMatch;
 use App\Models\QmMatchState;
@@ -63,10 +64,14 @@ class QmCanceledMatchService
         return $states->pluck('player_id')->unique()->diff($known)->values()->all();
     }
 
+    /** @var array<int, ?int> ladder_id => QM player count */
+    private array $ladderPlayerCounts = [];
+
     /**
      * Observers from the live players and from the roster (their row may have been deleted).
+     * On matches without a roster, quitters who might be observers are treated as such.
      */
-    private function observerIds(QmMatch $qmMatch): array
+    private function observerIds(QmMatch $qmMatch, Collection $states): array
     {
         $fromRoster = collect($qmMatch->roster ?? [])
             ->filter(fn($entry) => !empty($entry['is_observer']))
@@ -75,8 +80,59 @@ class QmCanceledMatchService
 
         return array_values(array_unique(array_merge(
             $qmMatch->players->where('is_observer', true)->pluck('player_id')->all(),
-            $fromRoster
+            $fromRoster,
+            $this->possibleObserverQuitters($qmMatch, $states)
         )));
+    }
+
+    /**
+     * Matches created before the roster snapshot have no record of a quitter's observer flag (the
+     * qm_match_players row is deleted). A quitter is only kept as a player when the open player slots
+     * of the ladder can hold every quitter; otherwise none of them can be told apart from an observer
+     * and all are dropped.
+     */
+    private function possibleObserverQuitters(QmMatch $qmMatch, Collection $states): array
+    {
+        if ($qmMatch->roster !== null)
+        {
+            return [];
+        }
+
+        $quitters = $states->pluck('player_id')->unique()
+            ->diff($qmMatch->players->pluck('player_id'))
+            ->values()
+            ->all();
+
+        if (empty($quitters))
+        {
+            return [];
+        }
+
+        $playerCount = $this->ladderPlayerCount($qmMatch->ladder_id);
+        if ($playerCount === null)
+        {
+            return $quitters;
+        }
+
+        $openSlots = $playerCount - $qmMatch->players->where('is_observer', false)->count();
+
+        return count($quitters) <= $openSlots ? [] : $quitters;
+    }
+
+    private function ladderPlayerCount(?int $ladderId): ?int
+    {
+        if ($ladderId === null)
+        {
+            return null;
+        }
+
+        if (!array_key_exists($ladderId, $this->ladderPlayerCounts))
+        {
+            $count = QmLadderRules::where('ladder_id', $ladderId)->value('player_count');
+            $this->ladderPlayerCounts[$ladderId] = $count === null ? null : (int) $count;
+        }
+
+        return $this->ladderPlayerCounts[$ladderId];
     }
 
     /**
@@ -84,7 +140,7 @@ class QmCanceledMatchService
      */
     private function participantStates(QmMatch $qmMatch, Collection $states): Collection
     {
-        $observerIds = $this->observerIds($qmMatch);
+        $observerIds = $this->observerIds($qmMatch, $states);
 
         return $states->reject(fn($state) => in_array($state->player_id, $observerIds))->values();
     }
@@ -120,10 +176,10 @@ class QmCanceledMatchService
 
     public function buildPlayerData(QmMatch $qmMatch, Collection $states, array $usernames): array
     {
+        $observerIds = $this->observerIds($qmMatch, $states);
         $states = $this->participantStates($qmMatch, $states);
         $statesByPlayer = $states->groupBy('player_id');
 
-        $observerIds = $this->observerIds($qmMatch);
         $participants = [];
         $listed = [];
 
@@ -242,20 +298,23 @@ class QmCanceledMatchService
             $states = $this->loadStates([$qmMatch->id])->get($qmMatch->id, collect());
             $usernames = $this->loadUsernames($this->recoveredPlayerIds($qmMatch, $states));
 
-            $row = QmCanceledMatch::where('qm_match_id', $qmMatch->id)->orderBy('id')->first();
+            // Rows written before one-row-per-match may be duplicated: keep the oldest, merge the
+            // cancelers of every player_canceled row into it and delete the rest
+            $rows = QmCanceledMatch::where('qm_match_id', $qmMatch->id)->orderBy('id')->get();
+            $row = $rows->first() ?? new QmCanceledMatch(['qm_match_id' => $qmMatch->id]);
+            $canceledRows = $rows->where('reason', QmCanceledMatch::REASON_PLAYER_CANCELED);
 
-            if (!$row || $row->reason !== QmCanceledMatch::REASON_PLAYER_CANCELED)
+            $cancelers = array_values(array_unique(array_merge(
+                $canceledRows
+                    ->flatMap(fn($r) => array_filter(explode(',', (string) $r->canceled_by_usernames)))
+                    ->all(),
+                [$player->username]
+            )));
+            $row->player_id = $canceledRows->first()->player_id ?? $player->id;
+
+            if ($rows->count() > 1)
             {
-                $row ??= new QmCanceledMatch(['qm_match_id' => $qmMatch->id]);
-                $row->player_id = $player->id;
-                $cancelers = [$player->username];
-            }
-            else
-            {
-                $cancelers = array_values(array_unique(array_merge(
-                    array_filter(explode(',', (string) $row->canceled_by_usernames)),
-                    [$player->username]
-                )));
+                QmCanceledMatch::whereIn('id', $rows->slice(1)->pluck('id'))->delete();
             }
 
             $this->applyToRow(

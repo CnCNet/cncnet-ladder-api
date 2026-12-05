@@ -87,6 +87,17 @@ class CanceledMatchTrackingTest extends TestCase
         $this->assertSame(1, QmCanceledMatch::where('qm_match_id', $m->id)->count());
     }
 
+    public function test_clear_detected_failures_removes_empty_reason_rows(): void
+    {
+        [$m] = $this->makeNoReportMatch(2, now()->subHour());
+        $row = $this->cancelRow($m);
+        DB::table('qm_canceled_matches')->where('id', $row->id)->update(['reason' => '']);
+
+        QmCanceledMatch::clearDetectedFailures($m->id);
+
+        $this->assertSame(0, QmCanceledMatch::where('qm_match_id', $m->id)->count());
+    }
+
     public function test_state_label_maps_states_to_neutral_labels(): void
     {
         $this->assertSame('Ready', QmCanceledMatch::stateLabel(['last_state' => 'Ready']));
@@ -111,6 +122,14 @@ class CanceledMatchTrackingTest extends TestCase
 
         $this->assertSame(['Player Canceled', 'Connection Failed', 'Load Aborted', 'Failed Launch'], array_column($badges, 'label'));
         $this->assertCount(4, array_unique(array_column($badges, 'bg')));
+    }
+
+    public function test_reason_badge_for_empty_reason_is_not_player_canceled(): void
+    {
+        foreach (['', null, 'something_else'] as $reason)
+        {
+            $this->assertSame('Unknown', QmCanceledMatch::reasonBadge($reason)['label']);
+        }
     }
 
     // ---- Service: classification ----
@@ -313,6 +332,41 @@ class CanceledMatchTrackingTest extends TestCase
         $this->assertCount(3, $this->playerData($m->fresh()));
     }
 
+    /** A player that is in the states only, like an observer whose qm_match_players row was deleted. */
+    private function stateOnlyPlayer(QmMatch $m): \App\Models\Player
+    {
+        $n = ++$this->fixtureCounter;
+
+        return $this->makePlayerForLadder('Player' . $n, $this->cancelLadder, $this->makeUser('fixtureuser' . $n));
+    }
+
+    public function test_null_roster_quitter_without_open_slot_is_treated_as_observer(): void
+    {
+        [$m, $p] = $this->makeNoReportMatch(2, now()->subMinutes(30));
+        $observer = $this->stateOnlyPlayer($m);
+        $t = now()->subMinutes(29);
+        foreach ([1, 2] as $i) $this->addState($p[$i], $m, 'Ready', $t);
+        $this->addState($observer, $m, 'GameSpawned', $t);
+        $this->addState($observer, $m, 'GameFinished', $t->copy()->addSeconds(5));
+
+        $this->assertNotSame('load_aborted', $this->classifyMatch($m->fresh()));
+        $this->assertSame([$p[1]->id, $p[2]->id], array_column($this->playerData($m->fresh()), 'player_id'));
+    }
+
+    public function test_null_roster_quitters_exceeding_open_slots_are_all_dropped(): void
+    {
+        [$m, $p] = $this->makeNoReportMatch(2, now()->subMinutes(30));
+        $observer = $this->stateOnlyPlayer($m);
+        $t = now()->subMinutes(29);
+        $this->addState($p[1], $m, 'Ready', $t);
+        $this->addState($p[2], $m, 'Ready', $t);
+        $this->addState($observer, $m, 'GameSpawned', $t);
+        $this->dropMatchPlayer($p[2], $m);
+
+        $this->assertSame([$p[1]->id], array_column($this->playerData($m->fresh()), 'player_id'));
+        $this->assertNotSame('load_aborted', $this->classifyMatch($m->fresh()));
+    }
+
     // ---- Service: player data ----
 
     public function test_player_data_includes_player_whose_match_player_row_was_deleted(): void
@@ -343,6 +397,7 @@ class CanceledMatchTrackingTest extends TestCase
     public function test_player_data_uses_unknown_for_unresolvable_player(): void
     {
         [$m, $p] = $this->makeNoReportMatch(2, now()->subMinutes(30));
+        $this->dropMatchPlayer($p[2], $m); // open slot, so the state-only player counts as a player
         $this->addState(999999, $m, 'Ready', now()->subMinutes(29));
 
         $row = $this->service()->recordDetectedFailure(
@@ -437,6 +492,36 @@ class CanceledMatchTrackingTest extends TestCase
         $this->assertSame('player_canceled', $rows[0]->reason);
         $this->assertSame($p[1]->username, $rows[0]->canceled_by_usernames);
         $this->assertSame($p[1]->id, $rows[0]->player_id);
+    }
+
+    public function test_cancel_merges_duplicate_rows_and_keeps_earlier_cancelers(): void
+    {
+        [$m, $p] = $this->makeNoReportMatch(2, now()->subMinutes(30));
+        $first = $this->cancelRow($m, ['reason' => 'failed_launch']);
+        $this->cancelRow($m, ['reason' => 'player_canceled', 'player_id' => $p[1]->id, 'canceled_by_usernames' => $p[1]->username]);
+
+        $this->cancel($m, $p[2]);
+
+        $rows = QmCanceledMatch::where('qm_match_id', $m->id)->get();
+        $this->assertCount(1, $rows);
+        $this->assertSame($first->id, $rows[0]->id);
+        $this->assertSame('player_canceled', $rows[0]->reason);
+        $this->assertSame($p[1]->username . ',' . $p[2]->username, $rows[0]->canceled_by_usernames);
+        $this->assertSame($p[1]->id, $rows[0]->player_id);
+    }
+
+    public function test_detector_skips_already_logged_matches(): void
+    {
+        [$m, $p] = $this->makeNoReportMatch(2, now()->subMinutes(30));
+        $this->addState($p[1], $m, 'GameSpawned', now()->subMinutes(29));
+        $row = $this->cancelRow($m, ['reason' => 'player_canceled', 'canceled_by_usernames' => $p[2]->username]);
+
+        $this->detect();
+
+        $rows = QmCanceledMatch::where('qm_match_id', $m->id)->get();
+        $this->assertCount(1, $rows);
+        $this->assertSame($row->id, $rows[0]->id);
+        $this->assertSame('player_canceled', $rows[0]->reason);
     }
 
     // ---- Endpoint ----

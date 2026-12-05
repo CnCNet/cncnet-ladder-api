@@ -58,12 +58,16 @@ class QmCanceledMatch extends Model {
 
     /**
      * Delete the detector-logged rows of a match (false positives once a game report arrives).
-     * Player cancellations are kept.
+     * Player cancellations are kept. Rows with an empty reason (a detector reason written into the
+     * old ENUM before its migration ran) count as detector rows.
      */
     public static function clearDetectedFailures(int $qmMatchId): int
     {
         return static::where('qm_match_id', $qmMatchId)
-            ->whereIn('reason', self::DETECTOR_REASONS)
+            ->where(function ($query) {
+                $query->whereIn('reason', array_merge(self::DETECTOR_REASONS, ['']))
+                    ->orWhereNull('reason');
+            })
             ->delete();
     }
 
@@ -76,7 +80,9 @@ class QmCanceledMatch extends Model {
             self::REASON_CONNECTION_FAILED => ['label' => 'Connection Failed', 'bg' => '#0dcaf0', 'fg' => '#000'],
             self::REASON_LOAD_ABORTED => ['label' => 'Load Aborted', 'bg' => '#fd7e14', 'fg' => '#000'],
             self::REASON_FAILED_LAUNCH => ['label' => 'Failed Launch', 'bg' => '#ffc107', 'fg' => '#000'],
-            default => ['label' => 'Player Canceled', 'bg' => '#dc3545', 'fg' => '#fff'],
+            self::REASON_PLAYER_CANCELED => ['label' => 'Player Canceled', 'bg' => '#dc3545', 'fg' => '#fff'],
+            // Empty or unknown reason: a detector row whose reason the old ENUM could not store
+            default => ['label' => 'Unknown', 'bg' => '#6c757d', 'fg' => '#fff'],
         };
     }
 

@@ -7,6 +7,7 @@ use App\Models\Game;
 use App\Models\QmCanceledMatch;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 class DetectFailedGameLaunches extends Command
 {
@@ -59,17 +60,15 @@ class DetectFailedGameLaunches extends Command
             ->where('created_at', '<', $timeThreshold)
             ->where('created_at', '>', Carbon::now()->subHours(24))
             ->whereDoesntHave('player_game_reports') // No reports submitted
+            ->whereNotExists(function ($query) { // Not already logged (any reason)
+                $query->select(DB::raw(1))
+                    ->from('qm_canceled_matches')
+                    ->whereColumn('qm_canceled_matches.qm_match_id', 'games.qm_match_id');
+            })
             ->with(['qmMatch.map.map', 'qmMatch.players.player']) // Eager load for performance
             ->get();
 
-        // Batch check for already-logged matches (any reason) to avoid N+1 queries
-        $loggedMatchIds = QmCanceledMatch::whereIn('qm_match_id', $failedGames->pluck('qm_match_id'))
-            ->pluck('qm_match_id')
-            ->toArray();
-
-        $games = $failedGames
-            ->filter(fn($game) => $game->qmMatch && !in_array($game->qm_match_id, $loggedMatchIds))
-            ->values();
+        $games = $failedGames->filter(fn($game) => $game->qmMatch)->values();
 
         $states = $service->loadStates($games->pluck('qm_match_id')->all());
 

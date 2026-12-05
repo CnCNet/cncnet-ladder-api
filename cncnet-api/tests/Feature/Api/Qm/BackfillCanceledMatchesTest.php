@@ -171,4 +171,31 @@ class BackfillCanceledMatchesTest extends TestCase
         $after = QmCanceledMatch::all()->map(fn($r) => [$r->id, (string) $r->updated_at]);
         $this->assertEquals($before, $after);
     }
+
+    public function test_backfill_merges_duplicates_that_straddle_the_window(): void
+    {
+        [$m, $p] = $this->makeNoReportMatch(2, now()->subDays(32));
+        $old = $this->cancelRow($m, ['created_at' => now()->subDays(32), 'reason' => 'player_canceled', 'canceled_by_usernames' => $p[1]->username]);
+        $this->cancelRow($m, ['created_at' => now()->subDays(30)]);
+        $this->cancelRow($m, ['created_at' => now()->subDays(29)]);
+
+        $this->backfill()->expectsOutputToContain('merged 1 matches (deleted 2 rows)')->assertSuccessful();
+
+        $rows = QmCanceledMatch::where('qm_match_id', $m->id)->get();
+        $this->assertCount(1, $rows);
+        $this->assertSame($old->id, $rows[0]->id);
+        $this->assertSame('player_canceled', $rows[0]->reason);
+        $this->assertSame($p[1]->username, $rows[0]->canceled_by_usernames);
+    }
+
+    public function test_backfill_ignores_duplicates_entirely_outside_the_window(): void
+    {
+        [$m] = $this->makeNoReportMatch(2, now()->subDays(40));
+        $this->cancelRow($m, ['created_at' => now()->subDays(40)]);
+        $this->cancelRow($m, ['created_at' => now()->subDays(39)]);
+
+        $this->backfill()->expectsOutputToContain('merged 0 matches')->assertSuccessful();
+
+        $this->assertSame(2, QmCanceledMatch::where('qm_match_id', $m->id)->count());
+    }
 }
