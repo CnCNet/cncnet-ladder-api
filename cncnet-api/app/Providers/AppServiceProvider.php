@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -15,7 +16,12 @@ class AppServiceProvider extends ServiceProvider
 	 */
 	public function boot()
 	{
-		//
+		// Guests run no query; the user model memoises the group lookup per request.
+		view()->composer('components.account-deletion-banner', function ($view)
+		{
+			$guard = Auth::guard('web');
+			$view->with('accountDeletionScheduledFor', $guard->check() ? $guard->user()->groupDeletionScheduledFor() : null);
+		});
 	}
 
 	/**

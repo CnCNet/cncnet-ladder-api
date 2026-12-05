@@ -132,6 +132,7 @@ Route::group(['prefix' => 'admin'], function ()
             Route::get('users/chatbans', [\App\Http\Controllers\AdminController::class, 'getChatBannedUsers']);
             Route::get('users/edit/{userId}', [\App\Http\Controllers\AdminController::class, 'getEditUser'])->name('admin.edit-user');
             Route::post('users/edit/{userId}', [\App\Http\Controllers\AdminController::class, 'updateUser']);
+            Route::post('users/edit/{userId}/anonymize', [\App\Http\Controllers\AdminController::class, 'anonymizeUser'])->name('admin.users.anonymize');
             Route::post('users/tier/update', [\App\Http\Controllers\AdminController::class, 'updateUserLadderTier']);
             Route::post('users/duplicates/confirm', [\App\Http\Controllers\AdminController::class, 'confirmDuplicate'])->name('users.duplicate.confirm');
             Route::post('users/duplicates/unlink', [\App\Http\Controllers\AdminController::class, 'unlinkDuplicate'])->name('users.duplicate.unlink');
@@ -273,4 +274,6 @@ Route::group(['prefix' => 'account', 'middleware' => 'auth'], function ()
     Route::get('/verify/{verify_token}', [\App\Http\Controllers\AccountController::class, 'verifyEmail']);
     Route::get('/settings', [\App\Http\Controllers\AccountController::class, 'getUserSettings']);
     Route::post('/settings', [\App\Http\Controllers\AccountController::class, 'updateUserSettings']);
+    Route::post('/deletion', [\App\Http\Controllers\AccountController::class, 'requestDeletion']);
+    Route::post('/deletion/cancel', [\App\Http\Controllers\AccountController::class, 'cancelDeletion']);
 });

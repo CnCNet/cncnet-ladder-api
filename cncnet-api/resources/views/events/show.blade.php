@@ -8,7 +8,7 @@
         return $n . (['th', 'st', 'nd', 'rd'][$n % 10] ?? 'th');
     };
     $placeLabel = fn (array $e) => ($e['tied'] ? 'T-' : '') . $ordinal($e['place']);
-    $money = fn ($v) => $v === null ? '' : '$' . number_format($v);
+    $money = fn ($v) => $v === null ? '' : '$' . number_format($v, floor($v) == $v ? 0 : 2);   // tied shares can have cents
     $fmt = function ($v, $unit) {
         if ($unit === 'hours') { return number_format((float) $v, 2) . ' h'; }
         return $v . ($unit ? ' ' . $unit : '');
@@ -53,19 +53,26 @@
                 Standings and leaders update automatically and are provisional. Sponsors and admins have the final say on all prize outcomes.
             </p>
 
-            @if ($prizeImage ?? null)
-                <details class="mb-4" id="prize-list">
-                    <summary class="btn btn-outline-light btn-sm">🎁 Full prize list</summary>
-                    <div class="mt-3 text-center">
-                        <a href="{{ $prizeImage }}" target="_blank" rel="noopener">
-                            <img src="{{ $prizeImage }}" loading="lazy" width="1024" height="1024"
-                                 class="img-fluid rounded" style="max-width: 720px; width: 100%; height: auto;"
-                                 alt="{{ $payload['event']['name'] }}: full prize list, $1,900 USD total">
-                        </a>
-                        <p class="small text-muted mt-1 mb-0">Click to open full size</p>
-                    </div>
-                </details>
-            @endif
+            {{-- Tabs use Bootstrap's tab data API; the script at the bottom keeps the open tab in the URL hash --}}
+            <ul class="nav event-tabs mb-4" role="tablist" id="event-tabs">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="tab-awards" data-bs-toggle="tab" data-bs-target="#awards" data-hash="awards"
+                            type="button" role="tab" aria-controls="awards" aria-selected="true">Standings &amp; awards</button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="tab-prize-money" data-bs-toggle="tab" data-bs-target="#prize-money" data-hash="prize-money"
+                            type="button" role="tab" aria-controls="prize-money" aria-selected="false">Projected winnings</button>
+                </li>
+                @if ($prizeImage ?? null)
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="tab-prize-list" data-bs-toggle="tab" data-bs-target="#prize-list" data-hash="prize-list"
+                                type="button" role="tab" aria-controls="prize-list" aria-selected="false">Full prize list</button>
+                    </li>
+                @endif
+            </ul>
+
+            <div class="tab-content">
+            <div class="tab-pane show active" id="awards" role="tabpanel" aria-labelledby="tab-awards" tabindex="0">
 
             @if ($payload['status'] !== 'upcoming' && $computedAt === null)
                 <div class="alert alert-info">Results will appear shortly.</div>
@@ -115,7 +122,7 @@
             {{-- Award sections --}}
             @foreach ($sections as $section)
                 <h2 class="mt-5 mb-3" id="section-{{ $section['key'] }}">{{ $section['emoji'] }} {{ $section['title'] }}</h2>
-                <div class="row g-3">
+                <div class="row g-3 event-award-grid">
                     @foreach ($section['cards'] as $card)
                         @php
                             $result = $card['result'];
@@ -123,7 +130,7 @@
                             $runnersUp = array_slice(array_values(array_filter($card['entries'], fn ($e) => $e['place'] !== 1)), 0, 4);
                         @endphp
                         <div class="col-12 col-md-6 col-xl-4">
-                            <div class="card h-100 bg-dark text-light border-secondary" data-award="{{ $card['key'] }}">
+                            <div class="card h-100 event-award-card text-light border-secondary" data-award="{{ $card['key'] }}">
                                 <div class="card-body d-flex flex-column">
                                     <div class="d-flex justify-content-between align-items-start mb-1">
                                         <h5 class="card-title mb-0 d-flex align-items-center gap-2">
@@ -218,6 +225,116 @@
                 Approved YouTube streamers are counted for games they play.
                 Holiday days run 00:00–23:59 UTC. Players are shown by account, so alts and renamed players are combined.
             </p>
+            </div>
+
+            {{-- Projected winnings: what each player would win if the event ended now --}}
+            <div class="tab-pane" id="prize-money" role="tabpanel" aria-labelledby="tab-prize-money" tabindex="0">
+                <h2 class="mb-3">💰 Projected winnings</h2>
+                <div class="row g-3 mb-4">
+                    <div class="col-12 col-md-4">
+                        <div class="event-total">
+                            <b class="text-secondary">{{ $money($projected['projected']) }}</b>
+                            <span>projected to {{ $projected['players'] }} {{ $projected['players'] === 1 ? 'player' : 'players' }}</span>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <div class="event-total">
+                            <b>{{ $money($projected['open']) }}</b>
+                            <span>with no leader yet ({{ $projected['open_prizes'] }} {{ $projected['open_prizes'] === 1 ? 'prize' : 'prizes' }})</span>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <div class="event-total">
+                            <b>{{ $money($projected['pool']) }}</b>
+                            <span>total prize pool</span>
+                        </div>
+                    </div>
+                </div>
+
+                @if (count($projected['rows']))
+                    <div class="table-responsive mb-5">
+                        <table class="table table-dark table-striped align-middle event-projected">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Player</th>
+                                    <th>Prizes</th>
+                                    <th class="text-end">Projected total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($projected['rows'] as $i => $row)
+                                    <tr class="{{ $i < 3 ? 'fw-bold' : '' }}">
+                                        <td>{{ $i + 1 }}</td>
+                                        <td>
+                                            @if ($row['url'])
+                                                <a href="{{ $row['url'] }}">{{ $row['name'] }}</a>
+                                            @else
+                                                {{ $row['name'] }}
+                                            @endif
+                                        </td>
+                                        <td>
+                                            <div class="d-flex flex-wrap gap-1">
+                                                @forelse ($row['awards'] as $award)
+                                                    @php
+                                                        $chipPlace = $award['place'] ? ($award['tied'] ? 'T-' : '') . $ordinal($award['place']) : ($award['tied'] ? 'tied' : null);
+                                                    @endphp
+                                                    <span class="event-award-chip {{ $award['tied'] ? 'is-tied' : '' }}"
+                                                          @if ($award['tied']) title="Tied: the prizes for the tied places are shared" @endif>
+                                                        {{ $award['title'] }}{{ $chipPlace ? ' · ' . $chipPlace : '' }}
+                                                        <em>{{ $money($award['amount']) }}</em>
+                                                    </span>
+                                                @empty
+                                                    <span class="text-muted">—</span>
+                                                @endforelse
+                                            </div>
+                                        </td>
+                                        <td class="text-end text-nowrap">{{ $money($row['total']) }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @else
+                    <p class="fs-5 text-muted">No one is in line for a prize yet.</p>
+                @endif
+            </div>
+
+            @if ($prizeImage ?? null)
+                <div class="tab-pane" id="prize-list" role="tabpanel" aria-labelledby="tab-prize-list" tabindex="0">
+                    <h2 class="mb-3">🎁 Full prize list</h2>
+                    <div class="text-center">
+                        <a href="{{ $prizeImage }}" target="_blank" rel="noopener">
+                            <img src="{{ $prizeImage }}" loading="lazy" width="1024" height="1024"
+                                 class="img-fluid rounded" style="max-width: 720px; width: 100%; height: auto;"
+                                 alt="{{ $payload['event']['name'] }}: full prize list, {{ $money($projected['pool']) }} USD total">
+                        </a>
+                        <p class="small text-muted mt-1 mb-0">Click to open full size</p>
+                    </div>
+                </div>
+            @endif
+            </div>
         </div>
     </section>
+@endsection
+
+@section('scripts')
+    <script>
+        // Keep the open tab in the URL hash (#prize-money, #prize-list) so a tab can be linked to.
+        // Runs on DOMContentLoaded: Bootstrap is a module script, so its tab handler isn't ready before then.
+        document.addEventListener('DOMContentLoaded', function () {
+            var tabs = document.querySelectorAll('#event-tabs [data-hash]');
+            function showFromHash() {
+                var hash = location.hash.slice(1);
+                tabs.forEach(function (t) { if (t.dataset.hash === hash && !t.classList.contains('active')) { t.click(); } });
+            }
+            tabs.forEach(function (t) {
+                t.addEventListener('shown.bs.tab', function () {
+                    history.replaceState(null, '', t.dataset.hash === 'awards' ? location.pathname + location.search : '#' + t.dataset.hash);
+                });
+            });
+            window.addEventListener('hashchange', showFromHash);
+            showFromHash();
+        });
+    </script>
 @endsection

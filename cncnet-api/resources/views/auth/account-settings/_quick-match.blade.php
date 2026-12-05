@@ -38,8 +38,10 @@
                     <strong>Advanced players only!</strong> Disabling this as a new player is strongly discouraged.
                 </div>
                 <p class="form-text">
-                    Disabling the Point Filter will match you against any player on the ladder regardless of your rank.
+                    Disabling the Point Filter lets you match against players outside your point range in 1v1 and 2v2 Quick Match.
                     Opponents will also need it disabled.
+                    In 2v2, the point check is only skipped between players who have both disabled it, so players who keep the filter on are still matched near their own points.
+                    You are still only matched within your own league.
                 </p>
                 <div class="form-check form-switch">
                     <input type="hidden" name="disabledPointFilter" value="0">

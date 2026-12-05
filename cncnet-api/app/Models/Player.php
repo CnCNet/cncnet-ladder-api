@@ -104,6 +104,19 @@ class Player extends Model
         return $result;
     }
 
+    /**
+     * Games that count towards a player's record: non-spectator, valid best reports, excluding washed/drawn games.
+     * Unlike totalGames(), which point calculation relies on, draws are not counted.
+     */
+    public function gamesExcludingDraws($history)
+    {
+        return $this->playerGames()
+            ->where('player_game_reports.spectator', false)
+            ->where('player_game_reports.draw', false)
+            ->where('ladder_history_id', $history->id)
+            ->count();
+    }
+
     public function totalGames24Hours($history)
     {
         $now = Carbon::now();
@@ -113,6 +126,7 @@ class Player extends Model
         return $this->playerGames()
             ->where("ladder_history_id", $history->id)
             ->where('player_game_reports.spectator', false)
+            ->where('player_game_reports.draw', false)
             ->whereBetween("game_reports.created_at", [$start, $end])
             ->count();
     }

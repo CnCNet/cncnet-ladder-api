@@ -9,6 +9,7 @@ use App\Models\EmailVerification;
 use App\Models\PlayerActiveHandle;
 use App\Models\User;
 use App\Rules\EmojiString;
+use App\Services\Account\AccountDeletionService;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -29,6 +30,7 @@ class AccountController extends Controller
         'social' => 'Social',
         'quick-match' => 'Quick Match',
         'observer' => 'Observer',
+        'account' => 'Account',
     ];
 
     /** Avatar upload limit, used by the validation rule and the text on the settings page. */
@@ -316,7 +318,54 @@ class AccountController extends Controller
         $userSettings = $user->userSettings ?? new UserSettings();
         $avatarMaxKb = self::AVATAR_MAX_KB;
 
-        return view('auth.account-settings', compact('user', 'userSettings', 'tabs', 'activeTab', 'avatarMaxKb'));
+        $deletionScheduledFor = app(AccountDeletionService::class)->pendingUntil($user);
+
+        return view('auth.account-settings', compact('user', 'userSettings', 'tabs', 'activeTab', 'avatarMaxKb', 'deletionScheduledFor'));
+    }
+
+    /**
+     * Schedules the account (and its duplicate group) for anonymization after the grace period.
+     */
+    public function requestDeletion(Request $request, AccountDeletionService $service)
+    {
+        $user = Auth::user();
+
+        $pending = $service->pendingUntil($user);
+        if ($pending)
+        {
+            $request->session()->flash('info', 'Your account is already scheduled for deletion on ' . $pending->copy()->utc()->format('Y-m-d H:i') . ' UTC.');
+            return redirect()->back();
+        }
+
+        $request->validate([
+            'password' => ['required', 'current_password:web'],
+            'confirm_deletion' => ['accepted'],
+        ], [
+            'confirm_deletion.accepted' => 'Please confirm that you want to delete your account.',
+        ]);
+
+        $date = $service->request($user);
+
+        $request->session()->flash(
+            'success',
+            'Your account is scheduled for deletion on ' . $date->copy()->utc()->format('Y-m-d H:i') . ' UTC. ' .
+            'Log in before then and press "Cancel deletion" if you change your mind.'
+        );
+
+        return redirect('/account/settings?tab=account');
+    }
+
+    public function cancelDeletion(Request $request, AccountDeletionService $service)
+    {
+        $user = Auth::user();
+
+        if ($service->pendingUntil($user))
+        {
+            $service->cancel($user);
+            $request->session()->flash('success', 'Account deletion has been cancelled.');
+        }
+
+        return redirect()->back();
     }
 
     /**

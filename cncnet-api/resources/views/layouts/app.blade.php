@@ -67,6 +67,8 @@
     @yield('feature')
 
     <main class="main">
+        @include('components.account-deletion-banner')
+
         <div class="support-cncnet">
             <p class="lead">Love playing C&C online? CnCNet relies on donations to keep running.</p>
             <div class="support-cta">

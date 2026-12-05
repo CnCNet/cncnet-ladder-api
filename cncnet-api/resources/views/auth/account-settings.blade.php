@@ -5,7 +5,7 @@
 <x-hero-with-video video="{{ \App\Models\URLHelper::getVideoUrlbyAbbrev('ra2') }}">
     <x-slot name="title">Ladder Account Settings</x-slot>
     <x-slot name="description">
-        Profile, social links, Quick Match and observer preferences.
+        Profile, social links, Quick Match and observer preferences, and account deletion.
     </x-slot>
 
 
