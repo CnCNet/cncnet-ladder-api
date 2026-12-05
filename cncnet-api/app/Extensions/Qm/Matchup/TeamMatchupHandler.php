@@ -242,7 +242,7 @@ class TeamMatchupHandler extends BaseMatchupHandler
      * Attempt to find a valid 2v2 match for the given player.
      * Ensures that:
      * - The current player is always included in the match.
-     * - All players in the match are within each other's allowed point range.
+     * - All players in the match are within each other's allowed point range, or have both disabled the point filter.
      * - The result is sorted by closeness in point range to improve match fairness.
      *
      * @param QmQueueEntry $currentQmQueueEntry
@@ -350,6 +350,16 @@ class TeamMatchupHandler extends BaseMatchupHandler
     }
 
     /**
+     * Whether both entries have the global "disable point filter" setting on.
+     * Missing relations count as the filter being on (not disabled).
+     */
+    private function bothDisabledPointFilter(QmQueueEntry $a, QmQueueEntry $b): bool
+    {
+        return (bool) $a->qmPlayer?->player?->user?->userSettings?->disabledPointFilter
+            && (bool) $b->qmPlayer?->player?->user?->userSettings?->disabledPointFilter;
+    }
+
+    /**
      * Filter opponents that are within point range of the current player.
      *
      * @param QmQueueEntry $current
@@ -361,7 +371,6 @@ class TeamMatchupHandler extends BaseMatchupHandler
     {
         $pointsPerSecond = $rules->points_per_second;
         $maxPointsDifference = $rules->max_points_difference;
-        $currentPointFilter = $current->qmPlayer?->player?->user?->userSettings?->disabledPointFilter;
         $currentPlayer = $current->qmPlayer?->player?->username ?? 'Unknown';
 
         $matchable = collect();
@@ -387,15 +396,16 @@ class TeamMatchupHandler extends BaseMatchupHandler
             $effectiveRange = $waitTimeBonus + $maxPointsDifference;
 
             $inNormalRange = $effectiveRange > $diff;
-            $inDisabledFilterRange = $currentPointFilter
-                && $opponent->qmPlayer?->player?->user?->userSettings?->disabledPointFilter
-                && $diff < 1000
-                && $current->points > 400
-                && $opponent->points > 400;
+            $bothDisabledFilter = $this->bothDisabledPointFilter($current, $opponent);
 
-            if ($inNormalRange || $inDisabledFilterRange)
+            if ($inNormalRange || $bothDisabledFilter)
             {
                 $matchable->push($opponent);
+
+                if (!$inNormalRange)
+                {
+                    Log::debug("       + {$opponentName} ({$opponent->points} pts): Δ{$diff} outside {$effectiveRange} range, passed (both disabled point filter)");
+                }
             }
             else
             {
@@ -445,11 +455,7 @@ class TeamMatchupHandler extends BaseMatchupHandler
                 $passesNormalRange = ($waitTimeBonusP1 + $maxPointsDifference >= $diff)
                     || ($waitTimeBonusP2 + $maxPointsDifference >= $diff);
 
-                $passesDisabledFilter = $p1->qmPlayer?->player?->user?->userSettings?->disabledPointFilter
-                    && $p2->qmPlayer?->player?->user?->userSettings?->disabledPointFilter
-                    && $diff < 1000
-                    && $p1->points > 400
-                    && $p2->points > 400;
+                $passesDisabledFilter = $this->bothDisabledPointFilter($p1, $p2);
 
                 $pass = $passesNormalRange || $passesDisabledFilter;
 
@@ -461,7 +467,8 @@ class TeamMatchupHandler extends BaseMatchupHandler
                     'diff' => $diff,
                     'wait1' => $p1->secondsinQueue(),
                     'wait2' => $p2->secondsinQueue(),
-                    'pass' => $pass
+                    'pass' => $pass,
+                    'bypass' => !$passesNormalRange && $passesDisabledFilter
                 ];
 
                 if (!$pass)
@@ -500,15 +507,18 @@ class TeamMatchupHandler extends BaseMatchupHandler
                 ? " | Wait: {$result['wait1']}s/{$result['wait2']}s"
                 : "";
 
+            $bypassInfo = !empty($result['bypass']) ? " | both disabled point filter" : "";
+
             Log::debug(sprintf(
-                "     %s %-15s (%4d) <-> %-15s (%4d) | Delta %4d%s",
+                "     %s %-15s (%4d) <-> %-15s (%4d) | Delta %4d%s%s",
                 $status,
                 $result['p1'],
                 $result['points1'],
                 $result['p2'],
                 $result['points2'],
                 $result['diff'],
-                $waitInfo
+                $waitInfo,
+                $bypassInfo
             ));
         }
 
