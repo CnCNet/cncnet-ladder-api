@@ -240,6 +240,20 @@ class AccountSettingsPageTest extends TestCase
             $this->assertContains($label->getAttribute('for'), $ids, 'Broken label[for]');
     }
 
+    public function test_point_filter_card_explains_1v1_and_2v2(): void
+    {
+        $user = $this->makeUser('Normal', User::User);
+        $this->makeSettings($user);
+
+        $this->actingAs($user)->get(self::URL . '?tab=quick-match')
+            ->assertOk()
+            ->assertSee('1v1 and 2v2')
+            ->assertSee('In 2v2, the point check is only skipped between players who have both disabled it')
+            ->assertSee('Advanced players only!', false)
+            ->assertSee('id="settings_disabled_point_filter"', false)
+            ->assertSee('name="disabledPointFilter"', false);
+    }
+
     // NFR-001: route middleware unchanged
     public function test_guest_is_redirected_to_login(): void
     {
