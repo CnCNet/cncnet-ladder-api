@@ -19,13 +19,9 @@ use Illuminate\Support\Str;
 
 class ReplayService
 {
-    // First bytes of a .yrrp file - Magic 0x50525259 followed by the format version (RA2/YR).
-    private const MAGIC_YRRP = "YRRP";
-    // First bytes of a .rarp file - Magic 0x52415245 followed by the format version (RA1).
-    private const MAGIC_RAREP = "RARE";
+    // First bytes of a .yrrp file - Magic 0x50525259 followed by the format version.
+    private const MAGIC = "YRRP";
     private const SUPPORTED_VERSION = 1;
-
-    /**\n     * Checks if a file is an RA1 replay by reading its magic bytes.\n     * RA1 replays use the RARE magic (0x52415245) and .rarp extension.\n     */\n    private function isRa1Replay(?UploadedFile $file): bool\n    {\n        if ($file === null || !$file->isValid())\n        {\n            return false;\n        }\n\n        $handle = @fopen($file->getRealPath(), 'rb');\n        if ($handle === false)\n        {\n            return false;\n        }\n\n        $head = fread($handle, 4);\n        fclose($handle);\n\n        return $head !== false && strlen($head) >= 4 && substr($head, 0, 4) === self::MAGIC_RAREP;\n    }
 
     private function disk()
     {
@@ -70,21 +66,19 @@ class ReplayService
         $head = fread($handle, 8);
         fclose($handle);
 
-        // Check for YRRP (RA2/YR) format: magic YRRP + version byte
-        $isYrrp = $head !== false && strlen($head) >= 8 && substr($head, 0, 4) === self::MAGIC_YRRP && unpack('V', substr($head, 4, 4))[1] === self::SUPPORTED_VERSION;
-        // Check for RARE (RA1) format: magic RARE + version byte
-        $isRarep = $head !== false && strlen($head) >= 8 && substr($head, 0, 4) === self::MAGIC_RAREP && unpack('V', substr($head, 4, 4))[1] === self::SUPPORTED_VERSION;
+        if ($head === false || strlen($head) < 8 || substr($head, 0, 4) !== self::MAGIC)
+        {
+            return false;
+        }
 
-        return $isYrrp || $isRarep;
+        return unpack('V', substr($head, 4, 4))[1] === self::SUPPORTED_VERSION;
     }
 
     /**
      * Stores an uploaded replay, replacing any existing replay for the same game and player.
      */
-    public function storeReplay(int $gameId, int $playerId, int $userId, UploadedFile $file): GameReplay
+    public function storeReplay(int $gameId, int $playerId, int $userId, UploadedFile $file, bool $isRa1 = false): GameReplay
     {
-        // Determine if this is an RA1 replay based on magic bytes
-        $isRa1 = $this->isRa1Replay($file);
         // Randomised name rather than one derived from game/player ids, so replay files cannot be
         // enumerated if the storage root is ever served directly by mistake.
         $extension = $isRa1 ? '.rarp' : '.yrrp';
@@ -114,7 +108,7 @@ class ReplayService
         $this->enforceStorageBudget();
 
         // The seals and, if this copy is the game's best so far, the statistics:
-        // For RA1 replays, skip seal verification and chat analysis
+        // For RA1 replays, skip seal verification and stats analysis
         if (!$isRa1) {
             BuildReplayStatsJob::dispatch($replay->id);
         }
@@ -303,9 +297,7 @@ class ReplayService
         return true;
     }
 
-    /** Whether a replay's chat has yet to be read, or was read by an older ReplayChat.
-     * RA1 replays are skipped as they don't have the same chat format as RA2/YR.
-     */
+    /** Whether a replay's chat has yet to be read, or was read by an older ReplayChat. */
     public function needsChat(GameReplay $replay): bool
     {
         if ($replay->is_ra1) {
