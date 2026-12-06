@@ -81,8 +81,7 @@ class ReplayService
     {
         // Randomised name rather than one derived from game/player ids, so replay files cannot be
         // enumerated if the storage root is ever served directly by mistake.
-        $extension = $isRa1 ? '.rarp' : '.yrrp';
-        $filename = Str::random(40) . $extension;
+        $filename = Str::random(40) . '.yrrp';
         $directory = config('replays.directory');
 
         $this->disk()->putFileAs($directory, $file, $filename);
@@ -101,17 +100,13 @@ class ReplayService
                 'user_id'   => $userId,
                 'filename'  => $filename,
                 'file_size' => $file->getSize(),
-                'is_ra1'    => $isRa1,
             ]
         );
 
         $this->enforceStorageBudget();
 
-        // The seals and, if this copy is the game's best so far, the statistics:
-        // For RA1 replays, skip seal verification and stats analysis
-        if (!$isRa1) {
-            BuildReplayStatsJob::dispatch($replay->id);
-        }
+        // The seals and, if this copy is the game's best so far, the statistics: off the upload request.
+        BuildReplayStatsJob::dispatch($replay->id);
 
         return $replay;
     }

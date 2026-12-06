@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('game_replays', function (Blueprint $table) {
-            $table->boolean('is_ra1')->default(false');
+            $table->boolean('is_ra1')->default(false);
         });
     }
 
