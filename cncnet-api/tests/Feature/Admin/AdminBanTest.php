@@ -73,13 +73,14 @@ class AdminBanTest extends TestCase
 
     public function test_ladder_mod_sees_the_24_hour_ban_button_before_the_48_hour_button(): void
     {
-        $html = $this->actingAs($this->mod)->get($this->base())->assertOk()->getContent();
+        $response = $this->actingAs($this->mod)->get($this->base())->assertOk();
+        $html = $response->getContent();
 
         $this->assertMatchesRegularExpression(
             '#<a class="btn btn-sm btn-danger mb-2"\s+href="[^"]*/newban/4">\s*24 Hour Ban</a>#',
             $html
         );
-        $this->assertSeeInOrder(['12 Hour', '24 Hour Ban', '48 Hour Ban'], false);
+        $response->assertSeeInOrder(['12 Hour', '24 Hour Ban', '48 Hour Ban'], false);
     }
 
     public function test_user_who_is_not_a_mod_gets_401_and_no_ban_is_created(): void
