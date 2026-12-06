@@ -95,6 +95,58 @@ class AccountDeletionRequestTest extends TestCase
         $this->assertStringContainsString('2026-12-10', session('success'));
     }
 
+    public function test_account_tab_wraps_the_deletion_form_in_a_danger_zone(): void
+    {
+        $user = $this->makeUser('bob');
+
+        $html = $this->actingAs($user)->get(self::SETTINGS . '?tab=account')->assertOk()->getContent();
+
+        $this->assertStringContainsString('class="danger-zone"', $html);
+        $this->assertMatchesRegularExpression('#danger-zone-title">\s*<span[^>]*aria-hidden="true">warning</span>\s*Delete account#', $html);
+        $this->assertStringNotContainsString('card border-danger', $html);
+    }
+
+    public function test_delete_button_is_disabled_and_linked_to_the_password_input(): void
+    {
+        $user = $this->makeUser('bob');
+
+        $html = $this->actingAs($user)->get(self::SETTINGS . '?tab=account')->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('#<button[^>]*id="deleteAccountButton"[^>]*\sdisabled#', $html);
+        $this->assertMatchesRegularExpression('#<input id="deletion_password"[^>]*data-confirm-gate="\#deleteAccountButton"#', $html);
+    }
+
+    public function test_permanent_delete_button_is_disabled_and_linked_to_the_checkbox(): void
+    {
+        $user = $this->makeUser('bob');
+
+        $html = $this->actingAs($user)->get(self::SETTINGS . '?tab=account')->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('#<button[^>]*id="confirmDeleteAccountButton"[^>]*\sdisabled#', $html);
+        $this->assertMatchesRegularExpression('#name="confirm_deletion"[^>]*data-confirm-gate="\#confirmDeleteAccountButton"#s', $html);
+    }
+
+    public function test_after_a_wrong_password_the_error_is_shown_and_the_delete_button_is_disabled_again(): void
+    {
+        $user = $this->makeUser('bob');
+
+        $this->requestDeletion($user, ['password' => 'wrong'])->assertSessionHasErrors('password');
+        $html = $this->actingAs($user)->get(self::SETTINGS . '?tab=account')->assertOk()->getContent();
+
+        $this->assertStringContainsString('invalid-feedback', $html);
+        $this->assertMatchesRegularExpression('#<button[^>]*id="deleteAccountButton"[^>]*\sdisabled#', $html);
+    }
+
+    public function test_pending_account_tab_has_no_danger_zone(): void
+    {
+        $user = $this->makeUser('bob');
+        $this->schedule($user);
+
+        $html = $this->actingAs($user)->get(self::SETTINGS . '?tab=account')->assertOk()->getContent();
+
+        $this->assertStringNotContainsString('danger-zone', $html);
+    }
+
     public function test_wrong_password_changes_nothing_and_sends_no_mail(): void
     {
         $user = $this->makeUser('bob');

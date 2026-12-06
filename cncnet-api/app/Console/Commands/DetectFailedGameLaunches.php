@@ -2,9 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Http\Services\QmCanceledMatchService;
 use App\Models\Game;
 use App\Models\QmCanceledMatch;
-use App\Models\QmMatch;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -40,9 +40,11 @@ class DetectFailedGameLaunches extends Command
      *
      * Finds games that:
      * 1. Have a qm_match_id (were created from Quick Match)
-     * 2. Are at least 20 minutes old (to avoid false positives for games in progress)
+     * 2. Are between 20 minutes and 24 hours old (to avoid false positives for games in progress)
      * 3. Have no player_game_reports (game never launched or crashed during loading)
      * 4. Haven't already been logged in qm_canceled_matches
+     *
+     * Each match is classified from its qm_match_states as load_aborted, connection_failed or failed_launch.
      *
      * Note: False positives (long games) are auto-cleaned when reports arrive via saveLadderResult
      *
@@ -50,70 +52,56 @@ class DetectFailedGameLaunches extends Command
      */
     public function handle()
     {
-        // Find games created from QM that are old enough and have no reports
+        $service = app(QmCanceledMatchService::class);
+
         $timeThreshold = Carbon::now()->subMinutes(20);
 
         $failedGames = Game::whereNotNull('qm_match_id')
             ->where('created_at', '<', $timeThreshold)
-            ->where('created_at', '>', Carbon::now()->subHours(2)) // Only look at last 2 hours
+            ->where('created_at', '>', Carbon::now()->subHours(24))
             ->whereDoesntHave('player_game_reports') // No reports submitted
+            ->whereNotExists(function ($query) { // Not already logged (any reason)
+                $query->select(DB::raw(1))
+                    ->from('qm_canceled_matches')
+                    ->whereColumn('qm_canceled_matches.qm_match_id', 'games.qm_match_id');
+            })
             ->with(['qmMatch.map.map', 'qmMatch.players.player']) // Eager load for performance
             ->get();
 
-        $recordsCreated = 0;
+        $games = $failedGames->filter(fn($game) => $game->qmMatch)->values();
 
-        // Batch check for already-logged matches to avoid N+1 queries
-        // Check for ANY reason (player_canceled or failed_launch) to avoid duplicates
-        $loggedMatchIds = QmCanceledMatch::whereIn('qm_match_id', $failedGames->pluck('qm_match_id'))
-            ->pluck('qm_match_id')
-            ->toArray();
+        $states = $service->loadStates($games->pluck('qm_match_id')->all());
 
-        foreach ($failedGames as $game) {
-            // Check if we've already logged this match (any reason)
-            if (in_array($game->qm_match_id, $loggedMatchIds)) {
-                continue;
+        $recoveredIds = [];
+        foreach ($games as $game)
+        {
+            $matchStates = $states->get($game->qm_match_id, collect());
+            $recoveredIds = array_merge($recoveredIds, $service->recoveredPlayerIds($game->qmMatch, $matchStates));
+        }
+        $usernames = $service->loadUsernames(array_values(array_unique($recoveredIds)));
+
+        $counts = [
+            QmCanceledMatch::REASON_LOAD_ABORTED => 0,
+            QmCanceledMatch::REASON_CONNECTION_FAILED => 0,
+            QmCanceledMatch::REASON_FAILED_LAUNCH => 0,
+        ];
+
+        foreach ($games as $game)
+        {
+            $row = $service->recordDetectedFailure(
+                $game->qmMatch,
+                $states->get($game->qm_match_id, collect()),
+                $usernames
+            );
+
+            if ($row)
+            {
+                $counts[$row->reason]++;
             }
-
-            $qmMatch = $game->qmMatch;
-
-            if (!$qmMatch) {
-                continue;
-            }
-
-            // Build player data array with username and color
-            $playerData = $qmMatch->players->map(function($qmPlayer) {
-                return [
-                    'username' => $qmPlayer->player->username ?? 'Unknown',
-                    'color' => $qmPlayer->color
-                ];
-            })->values()->toArray();
-
-            // Get all player usernames from this match
-            $allPlayerUsernames = $qmMatch->players->pluck('player.username')->filter()->toArray();
-
-            // Validate that we have at least some usernames
-            if (empty($allPlayerUsernames)) {
-                $this->warn("QM Match {$qmMatch->id} has no valid player usernames - skipping");
-                continue;
-            }
-
-            // For failed launches, we don't know who specifically failed, so list all as "affected"
-            // Leave canceled_by empty since no one explicitly canceled
-            $canceledMatch = new QmCanceledMatch();
-            $canceledMatch->qm_match_id = $qmMatch->id;
-            $canceledMatch->player_id = null; // Unknown who caused the failure
-            $canceledMatch->ladder_id = $qmMatch->ladder_id;
-            $canceledMatch->map_name = $qmMatch->map->description ?? $qmMatch->map->map->name ?? 'Unknown';
-            $canceledMatch->canceled_by_usernames = null; // No explicit cancellation
-            $canceledMatch->affected_player_usernames = implode(',', $allPlayerUsernames);
-            $canceledMatch->player_data = $playerData; // Model has array cast, auto json_encodes
-            $canceledMatch->reason = 'failed_launch';
-            $canceledMatch->save();
-
-            $recordsCreated++;
         }
 
-        $this->info("Detected and logged {$recordsCreated} failed game launches");
+        $total = array_sum($counts);
+        $this->info("Detected and logged {$total} failed game launches ({$counts['load_aborted']} load aborted, {$counts['connection_failed']} connection failed, {$counts['failed_launch']} unknown)");
 
         return 0;
     }
