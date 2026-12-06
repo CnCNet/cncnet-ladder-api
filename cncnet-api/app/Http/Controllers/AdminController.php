@@ -27,6 +27,7 @@ use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use App\Models\IpAddressHistory;
@@ -1863,6 +1864,11 @@ class AdminController extends Controller
 
     public function editPlayerName(Request $request, $ladderId, $playerId)
     {
+        if (is_string($request->input('player_name')))
+        {
+            $request->merge(['player_name' => trim($request->input('player_name'))]);
+        }
+
         try
         {
             $this->validate($request, [
@@ -1880,38 +1886,27 @@ class AdminController extends Controller
             throw $e;
         }
 
-        $history = LadderHistory::where('id', $request->history_id)->first();
+        $newName = $request->player_name;
 
         $player = Player::where('id', $playerId)
             ->where('ladder_id', $ladderId)
             ->first();
-        $oldName = $player->username;
 
         if ($player == null)
         {
-            Log::error("No existing player found with this player id: $player->id");
+            Log::error("No existing player found with this player id: $playerId");
             $request->session()->flash('error', "No existing player found with this player id");
             return redirect()->back();
         }
 
-        $playerCaches = PlayerCache::where('player_id', $player->id)->get();
+        $oldName = $player->username;
 
-        if ($playerCaches != null)
-        {
-            //update player name in player caches
-            foreach ($playerCaches as $playerCache)
-            {
-                $playerCache->player_name = $player->username;
-                $playerCache->save();
-            }
-        }
-
-        $newName = $request->player_name;
-        $newName = trim($newName);
+        $history = LadderHistory::where('id', $request->history_id)->first();
 
         //check if this name already belongs to another player in this ladder
         $existing_players_count = Player::where('username', $newName)
             ->where('ladder_id', $history->ladder->id)
+            ->where('id', '!=', $player->id)
             ->count();
         if ($existing_players_count > 0)
         {
@@ -1920,9 +1915,24 @@ class AdminController extends Controller
             return redirect()->back();
         }
 
-        //update player name to the new name
-        $player->username = $newName;
-        $player->save();
+        DB::transaction(function () use ($request, $player, $oldName, $newName)
+        {
+            $player->username = $newName;
+            $player->save();
+
+            PlayerCache::where('player_id', $player->id)->update(['player_name' => $newName]);
+
+            activity()
+                ->causedBy($request->user())
+                ->performedOn($player)
+                ->event('player_renamed')
+                ->withProperties([
+                    'old_name' => $oldName,
+                    'new_name' => $newName,
+                    'ladder_id' => $player->ladder_id,
+                ])
+                ->log('Player renamed');
+        });
 
         $url = URLHelper::getPlayerProfileUrl($history, $player->username);
         $request->session()->flash('success', "Player name has been updated to " . $player->username);
