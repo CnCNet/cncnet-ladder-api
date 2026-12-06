@@ -77,11 +77,11 @@ class ReplayService
     /**
      * Stores an uploaded replay, replacing any existing replay for the same game and player.
      */
-    public function storeReplay(int $gameId, int $playerId, int $userId, UploadedFile $file): GameReplay
+    public function storeReplay(int $gameId, int $playerId, int $userId, UploadedFile $file, bool $isRa1 = false): GameReplay
     {
         // Randomised name rather than one derived from game/player ids, so replay files cannot be
         // enumerated if the storage root is ever served directly by mistake.
-        $filename = Str::random(40) . '.yrrp';
+        $filename = Str::random(40) . ($isRa1 ? '.rarp' : '.yrrp');
         $directory = config('replays.directory');
 
         $this->disk()->putFileAs($directory, $file, $filename);
@@ -100,13 +100,17 @@ class ReplayService
                 'user_id'   => $userId,
                 'filename'  => $filename,
                 'file_size' => $file->getSize(),
+                'is_ra1'    => $isRa1,
             ]
         );
 
         $this->enforceStorageBudget();
 
         // The seals and, if this copy is the game's best so far, the statistics: off the upload request.
-        BuildReplayStatsJob::dispatch($replay->id);
+        if (!$isRa1)
+        {
+            BuildReplayStatsJob::dispatch($replay->id);
+        }
 
         return $replay;
     }
@@ -263,6 +267,11 @@ class ReplayService
      */
     public function storeChat(GameReplay $replay): bool
     {
+        // Skip chat storage for RA1 replays as they use a different format
+        if ($replay->is_ra1) {
+            return false;
+        }
+
         $path = $this->replayPath($replay);
         if ($path === null)
         {
@@ -290,6 +299,9 @@ class ReplayService
     /** Whether a replay's chat has yet to be read, or was read by an older ReplayChat. */
     public function needsChat(GameReplay $replay): bool
     {
+        if ($replay->is_ra1) {
+            return false;
+        }
         $version = GameReplayChat::where('game_id', $replay->game_id)
             ->where('player_id', $replay->player_id)->value('version');
         return $version === null || (int) $version < ReplayChat::VERSION;
@@ -468,6 +480,8 @@ class ReplayService
         $playerName = optional($replay->player)->username ?? "player{$replay->player_id}";
         $safeName = preg_replace('/[^A-Za-z0-9_\-]/', '_', $playerName);
 
-        return "replay_game{$replay->game_id}_{$safeName}.yrrp";
+        $extension = $replay->is_ra1 ? '.rarp' : '.yrrp';
+
+        return "replay_game{$replay->game_id}_{$safeName}{$extension}";
     }
 }
