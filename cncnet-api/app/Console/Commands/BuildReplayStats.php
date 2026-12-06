@@ -19,7 +19,7 @@ class BuildReplayStats extends Command
         $service = new ReplayService();
         $force = (bool) $this->option('force');
 
-        $query = GameReplay::query();
+        $query = GameReplay::where('is_ra1', false);
         if ($this->option('game'))
         {
             $query->where('game_id', (int) $this->option('game'));
