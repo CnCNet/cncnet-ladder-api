@@ -60,6 +60,9 @@
                         12 Hour
                         Cooldown</a>
                     <a class="btn btn-sm btn-danger mb-2"
+                        href="/admin/moderate/{{ $player->ladder->id }}/player/{{ $player->id }}/newban/{{ \App\Models\Ban::BAN24H }}">
+                        24 Hour Ban</a>
+                    <a class="btn btn-sm btn-danger mb-2"
                         href="/admin/moderate/{{ $player->ladder->id }}/player/{{ $player->id }}/newban/{{ \App\Models\Ban::BAN48H }}">
                         48 Hour Ban</a>
                     <a class="btn btn-sm btn-danger mb-2"

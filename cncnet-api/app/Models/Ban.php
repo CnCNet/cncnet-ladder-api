@@ -40,6 +40,7 @@ class Ban extends Model
     const BAN1WEEK   = 1;
     const BAN2WEEK   = 2;
     const BAN_SHADOW = 3;
+    const BAN24H     = 4;
     const BAN_END    = 99;
     const START_NOW_END = 99;
 
@@ -151,6 +152,17 @@ class Ban extends Model
             // Starting a ban (either creation or user connecting for cooldowns)
             switch ($this->ban_type)
             {
+                case Ban::BAN24H:
+                    if (!$this->started())
+                    {
+                        $this->expires = Carbon::now()->addHours(24);
+                        $this->save();
+                        $banned = true;
+                    }
+                    else if ($this->expires->gt(Carbon::now()))
+                        $banned = true;
+                    break;
+
                 case Ban::BAN48H:
                     if (!$this->started())
                     {
@@ -266,6 +278,10 @@ class Ban extends Model
     {
         switch ($ban_type)
         {
+            case Ban::BAN24H:
+                return "24 Hours";
+                break;
+
             case Ban::BAN48H:
                 return "48 Hours";
                 break;
