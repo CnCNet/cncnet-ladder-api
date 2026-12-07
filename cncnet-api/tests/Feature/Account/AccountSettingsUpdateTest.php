@@ -373,6 +373,30 @@ class AccountSettingsUpdateTest extends TestCase
         Storage::assertExists($old);
     }
 
+    // #596: removing the avatar must not delete the file before the save commits
+    public function test_failed_save_keeps_the_avatar_file_when_removing(): void
+    {
+        $user = $this->makeUser('FailedRemove');
+        $this->makeSettings($user);
+        $this->save($user, ['avatar' => UploadedFile::fake()->image('a.png', 400, 400)]);
+        $old = $user->fresh()->avatar_path;
+
+        User::saving(fn () => throw new \RuntimeException('db down'));
+
+        try
+        {
+            $this->withoutExceptionHandling()->save($user->fresh(), ['removeAvatar' => '1']);
+            $this->fail('The save should have thrown.');
+        }
+        catch (\RuntimeException $e)
+        {
+            $this->assertSame('db down', $e->getMessage());
+        }
+
+        $this->assertSame($old, $user->fresh()->avatar_path);
+        Storage::assertExists($old);
+    }
+
     // #596
     public function test_prune_orphans_command_deletes_only_unreferenced_files(): void
     {

@@ -422,9 +422,10 @@ class AccountController extends Controller
 
             if ($user->getIsAllowedToUploadAvatarOrEmoji())
             {
+                // The file itself is deleted after the commit, by deleteReplaced() below.
                 if ($request->boolean('removeAvatar'))
                 {
-                    $user->removeAvatar();
+                    $user->avatar_path = null;
                 }
 
                 if ($request->filled('user_emoji'))

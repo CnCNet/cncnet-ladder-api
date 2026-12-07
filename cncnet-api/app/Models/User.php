@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Http\Services\AvatarService;
 use App\Http\Services\UserRatingService;
 use App\Notifications\Auth\ResetPasswordNotification;
 use Carbon\Carbon;
@@ -354,14 +353,6 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
             return asset($this->avatar_path, true);
         }
         return null;
-    }
-
-    public function removeAvatar()
-    {
-        app(AvatarService::class)->delete($this->avatar_path);
-
-        $this->avatar_path = null;
-        $this->save();
     }
 
     public function restrictAvatarUpload($bool)
