@@ -134,8 +134,13 @@ class GetGameDetailAction
             );
         }
 
-        $viewData['replayStats'] = $this->getReplayStats($game, $history, $authenticatedUser);
-        $viewData['replayIntegrity'] = $this->getReplayIntegrity($game, $history, $authenticatedUser);
+        $supportsReplayAnalysis = (new ReplayService())->canParse($game);
+        $viewData['replayStats'] = $supportsReplayAnalysis
+            ? $this->getReplayStats($game, $history, $authenticatedUser)
+            : null;
+        $viewData['replayIntegrity'] = $supportsReplayAnalysis
+            ? $this->getReplayIntegrity($game, $history, $authenticatedUser)
+            : null;
         $viewData['replayStaff'] = $authenticatedUser !== null && ($authenticatedUser->isModerator()
             || $authenticatedUser->isLadderAdmin($history->ladder) || $authenticatedUser->isLadderMod($history->ladder));
 
@@ -145,7 +150,9 @@ class GetGameDetailAction
         }
 
         // Staff only, and never read for anyone else, so the chat cannot reach a page by mistake.
-        $viewData['replayChat'] = $viewData['replayStaff'] ? $this->getReplayChat($game) : null;
+        $viewData['replayChat'] = $supportsReplayAnalysis && $viewData['replayStaff']
+            ? $this->getReplayChat($game)
+            : null;
 
         return $viewData;
     }
