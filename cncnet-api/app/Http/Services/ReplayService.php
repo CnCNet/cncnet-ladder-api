@@ -7,6 +7,7 @@ use App\Http\Services\Replay\ReplayChat;
 use App\Http\Services\Replay\ReplayFileReader;
 use App\Http\Services\Replay\ReplayStatsBuilder;
 use App\Jobs\Qm\BuildReplayStatsJob;
+use App\Models\Game;
 use App\Models\GameReplay;
 use App\Models\GameReplayChat;
 use App\Models\GameReplaySeals;
@@ -75,13 +76,40 @@ class ReplayService
     }
 
     /**
+     * The replay file format of a game, taken from its ladder's game type (ladders.game) rather than
+     * from anything the uploader sends. Game types without an entry use the default format.
+     */
+    public function formatForGame(?Game $game): array
+    {
+        $key = $game?->ladderHistory?->ladder?->game;
+        $format = $key === null ? null : config("replays.formats.$key");
+
+        return $format ?? config('replays.formats.' . config('replays.default_format'));
+    }
+
+    /** Whether the site can read this game's replays (seals, chat, statistics). */
+    public function canParse(?Game $game): bool
+    {
+        return (bool) $this->formatForGame($game)['parser'];
+    }
+
+    /** The ladders.game values whose replays the site cannot read, for filtering queries. */
+    public function unparsedGameTypes(): array
+    {
+        return array_keys(array_filter(config('replays.formats', []), fn ($format) => !$format['parser']));
+    }
+
+    /**
      * Stores an uploaded replay, replacing any existing replay for the same game and player.
      */
-    public function storeReplay(int $gameId, int $playerId, int $userId, UploadedFile $file, bool $isRa1 = false): GameReplay
+    public function storeReplay(int $gameId, int $playerId, int $userId, UploadedFile $file): GameReplay
     {
+        $game = Game::find($gameId);
+        $format = $this->formatForGame($game);
+
         // Randomised name rather than one derived from game/player ids, so replay files cannot be
         // enumerated if the storage root is ever served directly by mistake.
-        $filename = Str::random(40) . ($isRa1 ? '.rarp' : '.yrrp');
+        $filename = Str::random(40) . '.' . $format['extension'];
         $directory = config('replays.directory');
 
         $this->disk()->putFileAs($directory, $file, $filename);
@@ -100,14 +128,13 @@ class ReplayService
                 'user_id'   => $userId,
                 'filename'  => $filename,
                 'file_size' => $file->getSize(),
-                'is_ra1'    => $isRa1,
             ]
         );
 
         $this->enforceStorageBudget();
 
         // The seals and, if this copy is the game's best so far, the statistics: off the upload request.
-        if (!$isRa1)
+        if ($format['parser'])
         {
             BuildReplayStatsJob::dispatch($replay->id);
         }
@@ -151,6 +178,12 @@ class ReplayService
      */
     public function refreshStats(int $gameId, bool $force = false): bool
     {
+        // A game type whose replays the site cannot read has no statistics to build.
+        if (!$this->canParse(Game::find($gameId)))
+        {
+            return false;
+        }
+
         $current = GameReplayStats::where('game_id', $gameId)->first();
         $upToDate = $current !== null && (int) $current->version >= ReplayStatsBuilder::VERSION;
 
@@ -182,6 +215,11 @@ class ReplayService
      */
     public function buildStats(GameReplay $replay): bool
     {
+        if (!$this->canParse($replay->game))
+        {
+            return false;
+        }
+
         $path = $this->replayPath($replay);
         if ($path === null)
         {
@@ -224,6 +262,11 @@ class ReplayService
      */
     public function storeSeals(GameReplay $replay): bool
     {
+        if (!$this->canParse($replay->game))
+        {
+            return false;
+        }
+
         $path = $this->replayPath($replay);
         if ($path === null)
         {
@@ -267,8 +310,8 @@ class ReplayService
      */
     public function storeChat(GameReplay $replay): bool
     {
-        // Skip chat storage for RA1 replays as they use a different format
-        if ($replay->is_ra1) {
+        if (!$this->canParse($replay->game))
+        {
             return false;
         }
 
@@ -299,9 +342,11 @@ class ReplayService
     /** Whether a replay's chat has yet to be read, or was read by an older ReplayChat. */
     public function needsChat(GameReplay $replay): bool
     {
-        if ($replay->is_ra1) {
+        if (!$this->canParse($replay->game))
+        {
             return false;
         }
+
         $version = GameReplayChat::where('game_id', $replay->game_id)
             ->where('player_id', $replay->player_id)->value('version');
         return $version === null || (int) $version < ReplayChat::VERSION;
@@ -473,15 +518,16 @@ class ReplayService
 
     /**
      * Filename offered to the browser. Includes game and player so several downloads stay
-     * distinguishable, and uses the .yrrp extension the client lists replays by.
+     * distinguishable, and keeps the extension the stored file was given for its game type.
      */
     public function downloadName(GameReplay $replay): string
     {
         $playerName = optional($replay->player)->username ?? "player{$replay->player_id}";
         $safeName = preg_replace('/[^A-Za-z0-9_\-]/', '_', $playerName);
 
-        $extension = $replay->is_ra1 ? '.rarp' : '.yrrp';
+        // The stored file already carries the right extension for its game type.
+        $extension = pathinfo($replay->filename, PATHINFO_EXTENSION);
 
-        return "replay_game{$replay->game_id}_{$safeName}{$extension}";
+        return "replay_game{$replay->game_id}_{$safeName}.{$extension}";
     }
 }

@@ -14,7 +14,6 @@ class GameReplay extends Model
         'user_id',
         'filename',
         'file_size',
-        'is_ra1',
     ];
 
     public function game()

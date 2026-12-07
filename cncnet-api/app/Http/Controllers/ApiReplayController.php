@@ -104,7 +104,7 @@ class ApiReplayController extends Controller
                 return response()->json(['message' => 'Player did not participate in this game'], 403);
             }
 
-            $replay = $this->replayService->storeReplay($game->id, $player->id, $user->id, $file, $ladder !== null && $ladder->game === 'ra');
+            $replay = $this->replayService->storeReplay($game->id, $player->id, $user->id, $file);
 
             return response()->json([
                 'message'   => 'Replay uploaded successfully',
