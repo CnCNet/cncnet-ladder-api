@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Http\Services\AvatarService;
 use App\Http\Services\UserRatingService;
 use App\Notifications\Auth\ResetPasswordNotification;
 use Carbon\Carbon;
@@ -14,7 +15,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Mail;
 use Tymon\JWTAuth\Contracts\JWTSubject;
 use Spatie\Activitylog\Traits\LogsActivity;
@@ -358,16 +358,7 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
 
     public function removeAvatar()
     {
-        if ($this->avatar_path)
-        {
-            try
-            {
-                Storage::delete($this->avatar_path);
-            }
-            catch (Exception $ex)
-            {
-            }
-        }
+        app(AvatarService::class)->delete($this->avatar_path);
 
         $this->avatar_path = null;
         $this->save();

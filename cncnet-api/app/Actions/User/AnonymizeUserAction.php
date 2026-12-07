@@ -3,6 +3,7 @@
 namespace App\Actions\User;
 
 use App\DataTransferObjects\AnonymizationResult;
+use App\Http\Services\AvatarService;
 use App\Mail\AccountAnonymizedMail;
 use App\Models\Ban;
 use App\Models\BanEvasionHash;
@@ -17,7 +18,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -30,6 +30,7 @@ class AnonymizeUserAction
     public function __construct(
         private AccountDeletionService $deletionService,
         private PlayerNameGenerator $names,
+        private AvatarService $avatarService,
     ) {
     }
 
@@ -95,14 +96,7 @@ class AnonymizeUserAction
         // Everything below runs only when the transaction committed.
         foreach ($avatarPaths as $path)
         {
-            try
-            {
-                Storage::delete($path);
-            }
-            catch (Throwable $e)
-            {
-                Log::warning('Anonymized account avatar file could not be deleted');
-            }
+            $this->avatarService->delete($path);
         }
 
         foreach ($ladderIds as $ladderId)

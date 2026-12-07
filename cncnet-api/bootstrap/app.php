@@ -63,6 +63,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->monthly();
         $schedule->command('update_player_ratings')
             ->monthly();
+        $schedule->command('avatars:prune-orphans')
+            ->monthly();
 
         $schedule->command('clear_inactive_queue_entries')->everyMinute();
         $schedule->command('qm:detect-failed-launches')
