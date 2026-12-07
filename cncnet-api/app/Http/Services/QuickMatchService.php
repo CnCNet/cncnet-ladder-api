@@ -737,7 +737,33 @@ class QuickMatchService
         }
         $qmPlayer->save();
 
+        $this->snapshotRoster($qmMatch);
+
         return $qmMatch;
+    }
+
+    /**
+     * Stores the original roster of the match. Diagnostic only: a failure never stops match creation.
+     */
+    private function snapshotRoster(QmMatch $qmMatch): void
+    {
+        try
+        {
+            $qmMatch->load('players.player');
+            $qmMatch->roster = $qmMatch->players->sortBy('id')->values()->map(fn(QmMatchPlayer $p) => [
+                'player_id' => $p->player_id,
+                'username' => $p->player?->username ?? 'Unknown',
+                'color' => $p->color,
+                'team' => $p->team,
+                'is_observer' => (bool) $p->is_observer,
+            ])->all();
+            $qmMatch->save();
+        }
+        catch (\Throwable $e)
+        {
+            Log::warning("[QuickMatchService::snapshotRoster] Could not store roster for match {$qmMatch->id}: " . $e->getMessage());
+            $qmMatch->roster = null;
+        }
     }
 
     private function setQmPlayerObserverColorLocation($qmPlayer)
@@ -1325,6 +1351,7 @@ class QuickMatchService
             );
         }
 
+        $this->snapshotRoster($qmMatch);
 
         $playerNames = implode(",", ClanMatchupHandler::getPlayerNamesInQueue($otherQmQueueEntries));
 
@@ -1424,6 +1451,8 @@ class QuickMatchService
 
         // Set observer spawn locations and flags
         $this->setObserversSpawns($observers, $qmMatch, $colors);
+
+        $this->snapshotRoster($qmMatch);
 
         // Log final spawn configuration for all players
         $allPlayers = $qmMatch->players;

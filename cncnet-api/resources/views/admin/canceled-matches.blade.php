@@ -5,7 +5,7 @@
     <x-hero-with-video video="{{ \App\Models\URLHelper::getVideoUrlbyAbbrev('ra2') }}">
         <x-slot name="title">CnCNet Canceled Matches</x-slot>
         <x-slot name="description">
-            View canceled games and failed launches (games that failed to start)
+            View canceled games, connection failures, games that aborted while loading, and other failed launches
         </x-slot>
 
         <div class="mini-breadcrumb d-none d-lg-flex">
@@ -69,26 +69,23 @@
                     @foreach ($canceled_matches as $canceled_match)
                         @php
                             $playerData = $canceled_match->player_data ?? [];
-                            $canceledByList = $canceled_match->canceled_by ? explode(',', $canceled_match->canceled_by) : [];
+                            $labels = \App\Models\QmCanceledMatch::playerLabels(is_array($playerData) ? $playerData : [], $canceled_match->reason, $canceled_match->canceled_by);
                         @endphp
                         <tr title="QM Match ID: {{ $canceled_match->qm_match_id }}">
                             <td>{{ $canceled_match->created_at->format('F j, Y, g:i a T') }}</td>
                             <td>
-                                @if($canceled_match->reason === 'failed_launch')
-                                    <span style="background-color: #ffc107; color: #000; padding: 0.25rem 0.5rem; border-radius: 0.25rem; font-size: 0.875rem; font-weight: 500; display: inline-block;">Failed Launch</span>
-                                @else
-                                    <span style="background-color: #dc3545; color: #fff; padding: 0.25rem 0.5rem; border-radius: 0.25rem; font-size: 0.875rem; font-weight: 500; display: inline-block;">Player Canceled</span>
-                                @endif
+                                @php $badge = \App\Models\QmCanceledMatch::reasonBadge($canceled_match->reason); @endphp
+                                <span style="background-color: {{ $badge['bg'] }}; color: {{ $badge['fg'] }}; padding: 0.25rem 0.5rem; border-radius: 0.25rem; font-size: 0.875rem; font-weight: 500; display: inline-block;">{{ $badge['label'] }}</span>
                             </td>
                             <td>
                                 @if(is_array($playerData) && count($playerData) > 0)
                                     @foreach($playerData as $player)
                                         @php
-                                            $color = \App\Models\QmCanceledMatch::getColorForId($player['color'] ?? 0);
+                                            $color = \App\Models\QmCanceledMatch::getColorForId($player['color'] ?? null);
                                             $username = $player['username'] ?? 'Unknown';
-                                            $isCanceler = in_array($username, $canceledByList);
+                                            $label = $labels[$loop->index] ?? null;
                                         @endphp
-                                        <span style="color: {{ $color }}; font-weight: bold;">{{ $username }}@if($isCanceler && $canceled_match->reason === 'player_canceled')<small style="color: #999;"> (canceled)</small>@endif</span>@if(!$loop->last), @endif
+                                        <span style="color: {{ $color }}; font-weight: bold;">{{ $username }}</span>@if($label !== null) <small style="color: #999;">({{ $label }})</small>@endif{{ $loop->last ? '' : ', ' }}
                                     @endforeach
                                 @else
                                     {{-- Fallback to legacy comma-separated format --}}

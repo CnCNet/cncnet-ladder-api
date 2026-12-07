@@ -62,7 +62,7 @@ class AdminAnonymizeUserTest extends TestCase
         $admin = $this->makeStaff('adm', User::Admin);
         [$target, $dup] = $this->makeGroup('t', 1);
 
-        $response = $this->actingAs($admin)->post($this->anonymizeUrl($target));
+        $response = $this->actingAs($admin)->post($this->anonymizeUrl($target), ['confirm_name' => $target->name]);
 
         $response->assertRedirect("/admin/users/edit/{$target->id}");
         $response->assertSessionHas('success');
@@ -107,7 +107,7 @@ class AdminAnonymizeUserTest extends TestCase
             }
         });
 
-        $response = $this->actingAs($admin)->post($this->anonymizeUrl($target));
+        $response = $this->actingAs($admin)->post($this->anonymizeUrl($target), ['confirm_name' => $target->name]);
 
         $response->assertRedirect("/admin/users/edit/{$target->id}");
         $response->assertSessionHas('info', 'Account is already anonymized');
@@ -136,7 +136,7 @@ class AdminAnonymizeUserTest extends TestCase
         {
             $response = $this->actingAs($god)->from('/admin/users')->post($this->anonymizeUrl($victim));
             $response->assertRedirect('/admin/users');
-            $response->assertSessionHas('error');
+            $response->assertSessionHas('error', 'Staff accounts and your own account cannot be anonymized.');
             $this->assertNull($this->anonymizedAt($victim));
         }
         $this->assertNull($this->anonymizedAt($modDup));
@@ -181,7 +181,7 @@ class AdminAnonymizeUserTest extends TestCase
         $email = $target->email;
         $before = DB::table('activity_log')->max('id') ?? 0;
 
-        $this->actingAs($admin)->post($this->anonymizeUrl($target))->assertSessionHas('success');
+        $this->actingAs($admin)->post($this->anonymizeUrl($target), ['confirm_name' => $target->name])->assertSessionHas('success');
 
         $rows = DB::table('activity_log')->where('id', '>', $before)->get();
         $this->assertNotEmpty($rows);
@@ -192,5 +192,91 @@ class AdminAnonymizeUserTest extends TestCase
             $this->assertStringNotContainsString('bobuniquename', $blob);
             $this->assertStringNotContainsString('bobnick', $blob);
         }
+    }
+
+    public function test_the_danger_zone_is_the_last_section_of_the_edit_page(): void
+    {
+        $admin = $this->makeStaff('adm', User::Admin);
+        $target = $this->makeUser('t');
+
+        $html = $this->actingAs($admin)->get("/admin/users/edit/{$target->id}")->assertOk()->getContent();
+
+        $this->assertStringContainsString('class="danger-zone', $html);
+        $zone = strpos($html, 'id="danger_zone"');
+        $this->assertNotFalse($zone);
+        $this->assertGreaterThan(strpos($html, 'id="settings"'), $zone);
+        $this->assertGreaterThan(strpos($html, 'id="duplicate_handling"'), $zone);
+    }
+
+    public function test_the_modal_has_a_labelled_name_input_and_a_disabled_submit_button(): void
+    {
+        $admin = $this->makeStaff('adm', User::Admin);
+        $target = $this->makeUser('tp');
+
+        $html = $this->actingAs($admin)->get("/admin/users/edit/{$target->id}")->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('#<label for="anonymize_confirm_name"[^>]*>\s*Type <strong>tp</strong> to confirm#', $html);
+        $this->assertMatchesRegularExpression('#<input id="anonymize_confirm_name"[^>]*name="confirm_name"[^>]*data-confirm-gate-match="tp"#s', $html);
+        $this->assertMatchesRegularExpression('#<button type="submit" id="anonymizeSubmitButton"[^>]*\sdisabled#', $html);
+        $this->assertMatchesRegularExpression('#class="danger-zone-title">\s*<span[^>]*aria-hidden="true">warning</span>\s*Danger zone#', $html);
+    }
+
+    public static function invalidConfirmations(): array
+    {
+        return [
+            'missing' => [null],
+            'empty' => [''],
+            'wrong case' => ['TP'],
+            'duplicates name' => ['DUP'],
+            'array' => [['tp']],
+        ];
+    }
+
+    /**
+     * @dataProvider invalidConfirmations
+     */
+    public function test_an_invalid_name_confirmation_anonymizes_nobody_and_flashes_an_error($typed): void
+    {
+        $admin = $this->makeStaff('adm', User::Admin);
+        $target = $this->makeUser('tp');
+        $dup = $this->makeUser('dupname');
+        $dup->primary_user_id = $target->id;
+        $dup->save();
+        $data = $typed === 'DUP' ? ['confirm_name' => $dup->name] : ($typed === null ? [] : ['confirm_name' => $typed]);
+
+        $response = $this->actingAs($admin)->from("/admin/users/edit/{$target->id}")->post($this->anonymizeUrl($target), $data);
+
+        $response->assertRedirect("/admin/users/edit/{$target->id}");
+        $response->assertSessionHas('error');
+        $this->assertNull($this->anonymizedAt($target));
+        $this->assertNull($this->anonymizedAt($dup));
+        Mail::assertNothingSent();
+        $this->assertSame(0, DB::table('activity_log')->where('event', 'anonymized')->count());
+    }
+
+    public function test_a_name_confirmation_with_surrounding_whitespace_anonymizes_the_group(): void
+    {
+        $admin = $this->makeStaff('adm', User::Admin);
+        [$target, $dup] = $this->makeGroup('t', 1);
+
+        $response = $this->actingAs($admin)->post($this->anonymizeUrl($target), ['confirm_name' => " {$target->name} "]);
+
+        $response->assertRedirect("/admin/users/edit/{$target->id}");
+        $response->assertSessionHas('success');
+        $this->assertNotNull($this->anonymizedAt($target));
+        $this->assertNotNull($this->anonymizedAt($dup));
+        $this->assertSame(1, DB::table('activity_log')->where('event', 'anonymized')->count());
+        Mail::assertSent(AccountAnonymizedMail::class, 2);
+    }
+
+    public function test_an_anonymized_target_page_has_no_danger_zone(): void
+    {
+        $admin = $this->makeStaff('adm', User::Admin);
+        $target = $this->makeUser('t');
+        DB::table('users')->where('id', $target->id)->update(['anonymized_at' => '2026-11-01 08:30:00']);
+
+        $html = $this->actingAs($admin)->get("/admin/users/edit/{$target->id}")->assertOk()->getContent();
+
+        $this->assertStringNotContainsString('danger-zone', $html);
     }
 }

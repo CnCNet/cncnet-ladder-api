@@ -203,9 +203,7 @@ class ApiLadderController extends Controller
         // Clean up any false-positive canceled match if game report arrived
         if ($game->qm_match_id)
         {
-            QmCanceledMatch::where('qm_match_id', $game->qm_match_id)
-                ->where('reason', 'failed_launch')
-                ->delete();
+            QmCanceledMatch::clearDetectedFailures($game->qm_match_id);
         }
 
         $gameReport->pings_sent = $pingSent;
