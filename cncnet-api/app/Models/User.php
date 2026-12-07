@@ -14,7 +14,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Mail;
 use Tymon\JWTAuth\Contracts\JWTSubject;
 use Spatie\Activitylog\Traits\LogsActivity;
@@ -354,23 +353,6 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
             return asset($this->avatar_path, true);
         }
         return null;
-    }
-
-    public function removeAvatar()
-    {
-        if ($this->avatar_path)
-        {
-            try
-            {
-                Storage::delete($this->avatar_path);
-            }
-            catch (Exception $ex)
-            {
-            }
-        }
-
-        $this->avatar_path = null;
-        $this->save();
     }
 
     public function restrictAvatarUpload($bool)

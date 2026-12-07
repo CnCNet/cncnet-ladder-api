@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Services\AvatarService;
 use App\Models\Clan;
 use App\Models\ClanInvitation;
 use App\Models\ClanPlayer;
@@ -13,14 +14,12 @@ use Carbon\Carbon;
 use ErrorException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
-use Intervention\Image\Facades\Image;
 
 class ClanController extends Controller
 {
     protected $ladderService = null;
 
-    public function __construct()
+    public function __construct(private AvatarService $avatarService)
     {
         $this->ladderService = new \App\Http\Services\LadderService;
     }
@@ -28,9 +27,8 @@ class ClanController extends Controller
     public function saveLadderAvatar(Request $request)
     {
         $this->validate($request, [
-            "avatar" => "image|mimes:jpg,jpeg,png,gif|max:2000",
+            "avatar" => "image|mimes:jpg,jpeg,png,gif|max:" . AvatarService::MAX_SIZE_KB,
         ]);
-
 
         $clan = Clan::find($request->id);
         if ($clan == null)
@@ -39,37 +37,31 @@ class ClanController extends Controller
             return redirect()->back();
         }
 
-        # Clan Avatar
+        $oldPath = $clan->avatar_path;
+
+        if ($request->boolean('removeAvatar'))
+        {
+            $clan->avatar_path = null;
+        }
+
         if ($request->file("avatar"))
         {
-            $file = $request->file("avatar");
-            if ($file->getClientOriginalExtension() == "gif")
+            try
             {
-                $hash = md5($file->__toString());
-                $path = "avatars/clans/{$clan->id}/{$hash}.gif";
-                copy($file->getRealPath(), $path);
+                $clan->avatar_path = $this->avatarService->store($request->file("avatar"), "avatars/clans/{$clan->id}");
             }
-            else
+            catch (\Throwable $e)
             {
-                $avatar = Image::make($request->file('avatar')->getRealPath())->resize(300, 300)->encode("png");
-                $hash = md5($avatar->__toString());
-                $path = "avatars/clans/{$clan->id}/{$hash}.png";
-                try
-                {
-                    Storage::put($path, $avatar);
-                }
-                catch (ErrorException $e)
-                {
-                    Log::info("Failed to move file to $path because: " . $e);
+                Log::info("Failed to store clan avatar because: " . $e);
 
-                    $request->session()->flash('error', "Failed to upload the file, please ensure you selected the correct file.");
-                    return redirect()->back();
-                }
+                $request->session()->flash('error', "Failed to upload the file, please ensure you selected the correct file.");
+                return redirect()->back();
             }
-
-            $clan->avatar_path = $path;
-            $clan->save();
         }
+
+        $clan->save();
+        // Only after the save: the old file must stay if it failed.
+        $this->avatarService->deleteReplaced($oldPath, $clan->avatar_path);
 
         $request->session()->flash('success', "Successfully updated Clan Avatar.");
         return redirect()->back();
@@ -103,6 +95,7 @@ class ClanController extends Controller
         $invitations = $clan->invitations;
 
         $roles = ClanRole::all();
+        $avatarMaxKb = AvatarService::MAX_SIZE_KB;
 
         return view(
             'clans.edit',
@@ -114,7 +107,8 @@ class ClanController extends Controller
                 'clan',
                 'player',
                 'invitations',
-                'roles'
+                'roles',
+                'avatarMaxKb'
             )
         );
     }

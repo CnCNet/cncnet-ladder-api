@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\User\AnonymizeUserAction;
 use App\Helpers\GameHelper;
 use App\Http\Services\AdminService;
+use App\Http\Services\AvatarService;
 use App\Http\Services\LadderService;
 use App\Models\Clan;
 use App\Models\GameObjectSchema;
@@ -829,13 +830,17 @@ class AdminController extends Controller
         return $editPage->with('success', "Anonymized {$result->count()} account(s).");
     }
 
-    public function updateUser(Request $request)
+    public function updateUser(Request $request, AvatarService $avatarService)
     {
         $user = User::where("id", $request->userId)->first();
 
         if ($request->removeUserAvatar == "on")
         {
-            $user->removeAvatar();
+            $oldAvatarPath = $user->avatar_path;
+            $user->avatar_path = null;
+            $user->save();
+            // Only after the save: the file must stay if it failed.
+            $avatarService->deleteReplaced($oldAvatarPath, null);
         }
 
         if ($request->removeUserEmoji == "on")

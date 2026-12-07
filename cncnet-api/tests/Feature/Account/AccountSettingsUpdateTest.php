@@ -300,6 +300,124 @@ class AccountSettingsUpdateTest extends TestCase
         $this->assertSame($contents, Storage::get($expected));
     }
 
+    // #596: replacing an avatar removes the previous file
+    public function test_replacing_avatar_deletes_the_old_file(): void
+    {
+        $user = $this->makeUser('Replace');
+        $this->makeSettings($user);
+
+        $this->save($user, ['avatar' => UploadedFile::fake()->image('a.png', 400, 400)]);
+        $first = $user->fresh()->avatar_path;
+        Storage::assertExists($first);
+
+        $this->save($user, ['avatar' => UploadedFile::fake()->image('b.gif', 64, 64)]);
+        $second = $user->fresh()->avatar_path;
+
+        $this->assertNotSame($first, $second);
+        Storage::assertExists($second);
+        Storage::assertMissing($first);
+    }
+
+    // #596: same content gives the same path, which must survive
+    public function test_reuploading_same_avatar_keeps_the_file(): void
+    {
+        $user = $this->makeUser('Same');
+        $this->makeSettings($user);
+
+        $gif = UploadedFile::fake()->image('anim.gif', 64, 64);
+        $this->save($user, ['avatar' => $gif]);
+        $path = $user->fresh()->avatar_path;
+
+        $this->save($user, ['avatar' => UploadedFile::fake()->createWithContent('again.gif', file_get_contents($gif->getRealPath()))]);
+
+        $this->assertSame($path, $user->fresh()->avatar_path);
+        Storage::assertExists($path);
+    }
+
+    // #596
+    public function test_remove_avatar_deletes_the_file_and_clears_the_path(): void
+    {
+        $user = $this->makeUser('RemoveAvatar');
+        $this->makeSettings($user);
+        $this->save($user, ['avatar' => UploadedFile::fake()->image('a.png', 400, 400)]);
+        $path = $user->fresh()->avatar_path;
+
+        $this->save($user, ['removeAvatar' => '1']);
+
+        $this->assertNull($user->fresh()->avatar_path);
+        Storage::assertMissing($path);
+    }
+
+    // #596: the old file must survive a save that rolled back
+    public function test_failed_save_keeps_the_old_avatar_file(): void
+    {
+        $user = $this->makeUser('FailedSave');
+        $this->makeSettings($user);
+        $this->save($user, ['avatar' => UploadedFile::fake()->image('a.png', 400, 400)]);
+        $old = $user->fresh()->avatar_path;
+
+        User::saving(fn () => throw new \RuntimeException('db down'));
+
+        try
+        {
+            $this->withoutExceptionHandling()
+                ->save($user->fresh(), ['avatar' => UploadedFile::fake()->image('b.gif', 64, 64)]);
+            $this->fail('The save should have thrown.');
+        }
+        catch (\RuntimeException $e)
+        {
+            $this->assertSame('db down', $e->getMessage());
+        }
+
+        $this->assertSame($old, $user->fresh()->avatar_path);
+        Storage::assertExists($old);
+    }
+
+    // #596: removing the avatar must not delete the file before the save commits
+    public function test_failed_save_keeps_the_avatar_file_when_removing(): void
+    {
+        $user = $this->makeUser('FailedRemove');
+        $this->makeSettings($user);
+        $this->save($user, ['avatar' => UploadedFile::fake()->image('a.png', 400, 400)]);
+        $old = $user->fresh()->avatar_path;
+
+        User::saving(fn () => throw new \RuntimeException('db down'));
+
+        try
+        {
+            $this->withoutExceptionHandling()->save($user->fresh(), ['removeAvatar' => '1']);
+            $this->fail('The save should have thrown.');
+        }
+        catch (\RuntimeException $e)
+        {
+            $this->assertSame('db down', $e->getMessage());
+        }
+
+        $this->assertSame($old, $user->fresh()->avatar_path);
+        Storage::assertExists($old);
+    }
+
+    // #596
+    public function test_prune_orphans_command_deletes_only_unreferenced_files(): void
+    {
+        $user = $this->makeUser('Prune');
+        $this->makeSettings($user);
+        $this->save($user, ['avatar' => UploadedFile::fake()->image('a.png', 400, 400)]);
+        $kept = $user->fresh()->avatar_path;
+
+        Storage::put("avatars/{$user->id}/orphan.png", 'x');
+        touch(Storage::path("avatars/{$user->id}/orphan.png"), time() - 7200);
+        Storage::put("avatars/{$user->id}/fresh.png", 'x');
+
+        $this->artisan('avatars:prune-orphans', ['--dry-run' => true])->assertSuccessful();
+        Storage::assertExists("avatars/{$user->id}/orphan.png");
+
+        $this->artisan('avatars:prune-orphans')->assertSuccessful();
+        Storage::assertMissing("avatars/{$user->id}/orphan.png");
+        Storage::assertExists($kept);
+        Storage::assertExists("avatars/{$user->id}/fresh.png"); // inside the grace period
+    }
+
     // FR-027
     public function test_save_creates_settings_row_when_missing(): void
     {
