@@ -14,7 +14,7 @@
         "build": "vite build"
     },
     "dependencies": {
-        "@cubejs-client/core": "^0.31.0",
+        "@cubejs-client/core": "^1.8.37",
         "bootstrap": "^5.2.3",
         "bootstrap-icons": "^1.11.3",
         "chart.js": "^4.0.0"
