@@ -29,7 +29,7 @@ jobs:
       app_tag: ${{ steps.set_tag.outputs.sha }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Generate tags that will be used on the image
       # If default branch -> latest
@@ -37,7 +37,7 @@ jobs:
       # Always -> the short sha
       - name: Extract metadata (tags, labels)
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: |
             ghcr.io/${{ github.repository_owner }}/cncnet-ladder-${{ matrix.target }}
@@ -51,14 +51,14 @@ jobs:
             type=sha,format=short,prefix=
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push image (${{ matrix.target }})
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           # Use docker/frankenphp/Dockerfile for app and docker/workers/Dockerfile for queue and scheduler
@@ -88,7 +88,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Set a few variables that will be used by steps later in this job
       # - target_dir : the directory where to upload the docker-compose.yml
@@ -108,7 +108,7 @@ jobs:
           fi
 
       - name: Copy compose file to server
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@v1.0.0
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
@@ -123,7 +123,7 @@ jobs:
         # - stop the services
         # - start the services
       - name: Stop and start app on server
-        uses: appleboy/ssh-action@v1.2.1
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
