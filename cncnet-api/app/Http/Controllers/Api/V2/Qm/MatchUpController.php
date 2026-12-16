@@ -68,7 +68,7 @@ class MatchUpController
         if ($ladder->ladder_type == Ladder::TWO_VS_TWO && !$user->userSettings->allow_2v2_ladders)
         {
             return $this->quickMatchService->onFatalError(
-                $playerName . ' is not allowed to play on 2v2 ladders, speak with admins for assistance ' . $ladder->abbreviation
+                "Ranked 2v2 isn't unlocked for " . $playerName . " yet. We recommend practicing in unranked 2v2 first. Once you've improved, ask an admin to review your access on Discord."
             );
         }
 
