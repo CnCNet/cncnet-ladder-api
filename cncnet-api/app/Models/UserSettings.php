@@ -50,6 +50,15 @@ class UserSettings extends Model
         $this->match_ai = true;
     }
 
+    /**
+     * Ranked 2v2 is locked when an admin has set allow_2v2_ladders to false.
+     * An unsaved instance (no row yet) has null and counts as allowed, matching the column default.
+     */
+    public function isRanked2v2Locked(): bool
+    {
+        return $this->allow_2v2_ladders !== null && !$this->allow_2v2_ladders;
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);

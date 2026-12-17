@@ -260,4 +260,36 @@ class AccountSettingsPageTest extends TestCase
         $this->get(self::URL)->assertRedirect();
         $this->assertGuest();
     }
+
+    public function test_locked_user_sees_ranked_2v2_locked_notice(): void
+    {
+        $user = $this->makeUser('Locked');
+        $this->makeSettings($user, ['allow_2v2_ladders' => 0]);
+
+        $this->actingAs($user)->get(self::URL . '?tab=quick-match')->assertOk()
+            ->assertSee('Ranked 2v2 locked')
+            ->assertSee('not a ban')
+            ->assertSee('practice in unranked 2v2')
+            ->assertSee('<a href="https://discord.gg/grHVS7DZsJ" target="_blank" rel="noopener noreferrer">CnCNet Discord</a>', false)
+            ->assertDontSee('name="allow_2v2_ladders"', false);
+    }
+
+    public function test_allowed_user_does_not_see_ranked_2v2_locked_notice(): void
+    {
+        $user = $this->makeUser('Allowed');
+        $this->makeSettings($user, ['allow_2v2_ladders' => 1]);
+
+        $this->actingAs($user)->get(self::URL . '?tab=quick-match')->assertOk()
+            ->assertDontSee('Ranked 2v2 locked')
+            ->assertDontSee('practice in unranked 2v2');
+    }
+
+    public function test_user_without_settings_row_does_not_see_ranked_2v2_locked_notice(): void
+    {
+        $user = $this->makeUser('NoRowLock');
+
+        $this->actingAs($user)->get(self::URL . '?tab=quick-match')->assertOk()
+            ->assertDontSee('Ranked 2v2 locked');
+        $this->assertNull($this->settingsOf($user));
+    }
 }

@@ -2,6 +2,25 @@
     @csrf
 
     <div class="row g-3">
+        @if ($userSettings->isRanked2v2Locked())
+            <div class="col-12">
+                <div class="player-box player-card">
+                    <h5 class="account-settings-card-title">Ranked 2v2 locked</h5>
+                    <div class="alert alert-info mb-0">
+                        <p class="mb-2">
+                            Ranked 2v2 isn't unlocked for your account yet. Our community is small, so we keep competitive 2v2 matches fair
+                            for teammates and opponents by recommending newer players practice in unranked 2v2 first.
+                        </p>
+                        <p class="mb-2">This is not a ban. Your other ladders are not affected.</p>
+                        <p class="mb-0">
+                            Once you've improved, ask an admin to review your access on the
+                            <a href="https://discord.gg/grHVS7DZsJ" target="_blank" rel="noopener noreferrer">CnCNet Discord</a>.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        @endif
+
         <div class="col-12 col-lg-6">
             <div class="player-box player-card h-100">
                 <h5 class="account-settings-card-title">Ladder AI Bot</h5>
