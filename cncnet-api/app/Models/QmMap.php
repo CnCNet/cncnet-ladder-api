@@ -34,6 +34,25 @@ class QmMap extends Model
             ->dontSubmitEmptyLogs();
     }
 
+    protected static function boot()
+    {
+        parent::boot();
+
+        // Keep ladder_id in step with the map pool. Pools belong to one ladder,
+        // so the pool is the source of truth: cloned or moved maps would
+        // otherwise keep a stale ladder_id from the pool they were copied from.
+        static::saving(function ($qmMap) {
+            if (!$qmMap->map_pool_id) {
+                return;
+            }
+
+            $poolLadderId = \App\Models\MapPool::whereKey($qmMap->map_pool_id)->value('ladder_id');
+            if ($poolLadderId && (int) $qmMap->ladder_id !== (int) $poolLadderId) {
+                $qmMap->ladder_id = $poolLadderId;
+            }
+        });
+    }
+
     protected $fillable = [
         'ladder_id',
         'map_pool_id',
@@ -59,6 +78,11 @@ class QmMap extends Model
     public function map()
     {
         return $this->belongsTo(Map::class);
+    }
+
+    public function mapPool()
+    {
+        return $this->belongsTo(MapPool::class, 'map_pool_id');
     }
 
     public function scopeValid($query)
@@ -109,5 +133,10 @@ class QmMap extends Model
     public function spawnOptionValues()
     {
         return $this->hasMany(SpawnOptionValue::class);
+    }
+
+    public function qmMapPicks()
+    {
+        return $this->hasMany(QmMapPick::class);
     }
 }
