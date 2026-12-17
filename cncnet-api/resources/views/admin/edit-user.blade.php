@@ -107,6 +107,9 @@
                             <input type="checkbox" id="allow_2v2_ladders" name="allow_2v2_ladders" {{ $user->userSettings?->allow_2v2_ladders ? 'checked' : '' }} />
                             Allowed to play 2v2 ladders
                         </label>
+                        <small class="form-text d-block">
+                            Untick to lock ranked 2v2 for a player who should practice in unranked 2v2 first. This is a skill gate, not a ban: their other ladders are unaffected. Use a ban to block all ladders.
+                        </small>
                     </p>
 
                     <p class="mt-2 mb-2">

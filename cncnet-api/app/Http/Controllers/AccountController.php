@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\DataTransferObjects\PlayerActivationResult;
+use App\Http\Services\AvatarService;
 use App\Http\Services\LadderService;
 use App\Http\Services\PlayerService;
 use App\Models\EmailVerification;
@@ -12,12 +13,9 @@ use App\Rules\EmojiString;
 use App\Services\Account\AccountDeletionService;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
-use Intervention\Image\Facades\Image;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use App\Models\UserSettings;
@@ -33,9 +31,6 @@ class AccountController extends Controller
         'account' => 'Account',
     ];
 
-    /** Avatar upload limit, used by the validation rule and the text on the settings page. */
-    public const AVATAR_MAX_KB = 2000;
-
     /** Checkbox settings on user_settings; each form sends a hidden 0 before its checkbox. */
     private const BOOLEAN_SETTINGS = [
         'is_anonymous',
@@ -50,7 +45,7 @@ class AccountController extends Controller
     private $playerService;
     private $ladderService;
 
-    public function __construct()
+    public function __construct(private AvatarService $avatarService)
     {
         $this->playerService = new PlayerService();
         $this->ladderService = new LadderService();
@@ -316,7 +311,7 @@ class AccountController extends Controller
 
         // Constructor defaults (match_ai = true, ...) when the user has no row yet. Not saved here.
         $userSettings = $user->userSettings ?? new UserSettings();
-        $avatarMaxKb = self::AVATAR_MAX_KB;
+        $avatarMaxKb = AvatarService::MAX_SIZE_KB;
 
         $deletionScheduledFor = app(AccountDeletionService::class)->pendingUntil($user);
 
@@ -386,7 +381,7 @@ class AccountController extends Controller
         };
 
         $request->validate([
-            'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,gif', 'max:' . self::AVATAR_MAX_KB],
+            'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,gif', 'max:' . AvatarService::MAX_SIZE_KB],
             'twitch_profile' => ['nullable', 'string', 'max:255', $notUrl],
             'youtube_profile' => ['nullable', 'string', 'max:255', $notUrl],
             'discord_profile' => [
@@ -398,6 +393,8 @@ class AccountController extends Controller
         ], [
             'discord_profile.unique' => 'This discord profile is already being used by another user.',
         ]);
+
+        $oldAvatarPath = $user->avatar_path;
 
         DB::transaction(function () use ($request, $user)
         {
@@ -425,9 +422,10 @@ class AccountController extends Controller
 
             if ($user->getIsAllowedToUploadAvatarOrEmoji())
             {
+                // The file itself is deleted after the commit, by deleteReplaced() below.
                 if ($request->boolean('removeAvatar'))
                 {
-                    $user->removeAvatar();
+                    $user->avatar_path = null;
                 }
 
                 if ($request->filled('user_emoji'))
@@ -442,34 +440,17 @@ class AccountController extends Controller
 
                 if ($request->hasFile('avatar'))
                 {
-                    $user->avatar_path = $this->storeAvatar($user, $request->file('avatar'));
+                    $user->avatar_path = $this->avatarService->store($request->file('avatar'), "avatars/{$user->id}");
                 }
             }
 
             $user->save();
         });
 
+        // Only after the commit: the old file must stay if the save failed.
+        $this->avatarService->deleteReplaced($oldAvatarPath, $user->avatar_path);
+
         $request->session()->flash("success", 'User settings updated!');
         return redirect()->back();
-    }
-
-    /**
-     * Stores an avatar on the default disk under avatars/{userId}/ and returns its path.
-     * GIFs are kept as uploaded (animation preserved); other images are resized to a 300x300 PNG.
-     */
-    private function storeAvatar(User $user, UploadedFile $file): string
-    {
-        if (strtolower($file->getClientOriginalExtension()) === 'gif')
-        {
-            $contents = $file->get();
-            $path = "avatars/{$user->id}/" . md5($contents) . '.gif';
-            Storage::put($path, $contents, 'public');
-            return $path;
-        }
-
-        $avatar = Image::make($file->getRealPath())->resize(300, 300)->encode('png');
-        $path = "avatars/{$user->id}/" . md5($avatar->__toString()) . '.png';
-        Storage::put($path, $avatar);
-        return $path;
     }
 }

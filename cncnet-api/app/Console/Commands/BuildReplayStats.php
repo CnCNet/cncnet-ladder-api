@@ -19,10 +19,20 @@ class BuildReplayStats extends Command
         $service = new ReplayService();
         $force = (bool) $this->option('force');
 
-        $query = GameReplay::query();
+        $all = GameReplay::query();
         if ($this->option('game'))
         {
-            $query->where('game_id', (int) $this->option('game'));
+            $all->where('game_id', (int) $this->option('game'));
+        }
+
+        // Only replays of game types the site can read: seals, chat and statistics have no meaning for the rest.
+        $unparsed = $service->unparsedGameTypes();
+        $query = (clone $all)->whereHas('game.ladderHistory.ladder', fn ($ladder) => $ladder->whereNotIn('ladders.game', $unparsed));
+
+        $skipped = $all->count() - (clone $query)->count();
+        if ($skipped > 0)
+        {
+            $this->warn("Skipped {$skipped} replays of game types with no replay parser (" . implode(', ', $unparsed) . ').');
         }
 
         // Every copy's seals and chat first. The seals say how far each copy reached, which picks the
