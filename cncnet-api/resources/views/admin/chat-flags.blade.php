@@ -115,7 +115,7 @@
                 </div>
             @endforeach
 
-            {{ $games->links() }}
+            @include('components.pagination.paginate', ['paginator' => $games->appends(request()->query())])
         </div>
     </section>
 @endsection
