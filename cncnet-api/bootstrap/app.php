@@ -74,6 +74,12 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping(30)
             ->onOneServer();
 
+        // Avatar files no user or clan references any more (skips files under 1h old).
+        $schedule->command('avatars:prune-orphans')
+            ->dailyAt('12:00')
+            ->withoutOverlapping(60)
+            ->onOneServer();
+
         // Ladder event dashboards: recompute live / pending_final events
         $schedule->command('events:compute')
             ->everyFiveMinutes()
