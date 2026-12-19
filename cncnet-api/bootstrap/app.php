@@ -76,7 +76,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Avatar files no user or clan references any more (skips files under 1h old).
         $schedule->command('avatars:prune-orphans')
-            ->dailyAt('12:00')
+            ->weeklyOn(1, '12:00') // Mondays 12:00 UTC
             ->withoutOverlapping(60)
             ->onOneServer();
 
