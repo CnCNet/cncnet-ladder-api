@@ -7,11 +7,13 @@ use App\Models\LadderHistory;
 use App\Models\Player;
 use App\Models\PlayerAlert;
 use App\Models\QmLadderRules;
+use App\Models\QmMatch;
 use App\Models\QmQueueEntry;
 use App\Models\User;
 use App\Models\UserSettings;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Feature\Api\Auth\JwtAuthHelper;
 use Tests\TestCase;
 
@@ -144,5 +146,92 @@ class Restricted2v2MatchRequestTest extends TestCase
 
         $this->assertNull($response->json('warning'));
         $this->assertTrue((bool) QmQueueEntry::first()->qmPlayer->isObserver());
+    }
+
+    private function rate(Player $player, int $rating): void
+    {
+        DB::table('user_ratings')->insert([
+            'user_id' => $player->user_id,
+            'ladder_id' => $this->ladder->id,
+            'rating' => $rating,
+            'deviation' => 350,
+            'elo_rank' => 0,
+            'alltime_rank' => 0,
+            'rated_games' => 10,
+            'active' => true,
+        ]);
+    }
+
+    /** The restricted player is rated 1100; the others are unflagged with the given ratings. */
+    private function makeGroup(int ...$ratings): array
+    {
+        $players = [$this->join('rookie', true)];
+        $this->rate($players[0], 1100);
+
+        foreach ($ratings as $i => $rating)
+        {
+            $player = $this->join('other' . $i);
+            $this->rate($player, $rating);
+            $players[] = $player;
+        }
+
+        return $players;
+    }
+
+    /** Everyone joins the queue, then polls again after a short wait. */
+    private function pollTwice(array $players): array
+    {
+        foreach ($players as $player)
+        {
+            $this->request($player);
+        }
+
+        Carbon::setTestNow($this->date->clone()->addSeconds(8));
+
+        return array_map(fn (Player $player) => $this->request($player)->json('type'), $players);
+    }
+
+    public function test_restricted_player_is_matched_within_range(): void
+    {
+        $types = $this->pollTwice($this->makeGroup(1250, 1280, 1290));
+
+        $this->assertSame(['spawn', 'spawn', 'spawn', 'spawn'], $types);
+    }
+
+    public function test_nobody_is_matched_when_only_group_is_out_of_range(): void
+    {
+        $types = $this->pollTwice($this->makeGroup(1500, 1500, 1500));
+
+        $this->assertSame(array_fill(0, 4, 'please wait'), $types);
+        $this->assertSame(4, QmQueueEntry::count());
+        $this->assertSame(0, QmMatch::count());
+    }
+
+    public function test_out_of_range_restricted_player_does_not_block_other_players(): void
+    {
+        $players = $this->makeGroup(1500, 1500, 1500, 1500);
+
+        $types = $this->pollTwice($players);
+
+        $this->assertSame(['please wait', 'spawn', 'spawn', 'spawn', 'spawn'], $types);
+        $this->assertSame(1, QmQueueEntry::count());
+        $this->assertSame($players[0]->id, QmQueueEntry::first()->qmPlayer->player_id);
+    }
+
+    public function test_observer_outside_range_joins_restricted_match(): void
+    {
+        $players = $this->makeGroup(1250, 1280, 1290);
+        $observer = $this->join('watcher');
+        $this->rate($observer, 1900);
+        User::where('id', $observer->user_id)->update(['group' => User::Admin]);
+        UserSettings::where('user_id', $observer->user_id)->update(['observer_mode' => UserSettings::OBSERVER_MODE_OBSERVE_ONLY]);
+
+        // The observer queues first so they are waiting when the match forms.
+        $this->pollTwice([$observer, ...$players]);
+
+        $match = QmMatch::first();
+        $this->assertNotNull($match);
+        $this->assertSame(5, $match->players()->count());
+        $this->assertTrue($match->players()->where('player_id', $observer->id)->where('is_observer', true)->exists());
     }
 }
