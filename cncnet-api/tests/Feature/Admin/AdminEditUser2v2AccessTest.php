@@ -25,7 +25,7 @@ class AdminEditUser2v2AccessTest extends TestCase
         $this->makeSettings($target);
 
         $this->actingAs($admin)->get("/admin/users/edit/{$target->id}")->assertOk()
-            ->assertSee('id="allow_2v2_ladders"', false)
+            ->assertSee('id="unrestricted_2v2"', false)
             ->assertSee('Unrestricted 2v2 matchmaking')
             ->assertSee('practice in unranked 2v2 first')
             ->assertSee('not a ban');
@@ -47,10 +47,10 @@ class AdminEditUser2v2AccessTest extends TestCase
     {
         $admin = $this->makeUser('adm', User::Admin);
         $target = $this->makeUser('target');
-        $this->makeSettings($target, ['allow_2v2_ladders' => 1]);
+        $this->makeSettings($target, ['unrestricted_2v2' => 1]);
 
         $this->actingAs($admin)->post("/admin/users/edit/{$target->id}", ['userId' => $target->id])->assertOk();
 
-        $this->assertEquals(0, $this->settingsOf($target)->allow_2v2_ladders);
+        $this->assertEquals(0, $this->settingsOf($target)->unrestricted_2v2);
     }
 }
