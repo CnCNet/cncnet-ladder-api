@@ -139,6 +139,11 @@ class Ladder extends Model
             $ladders = Ladder::where("private", true)->get();
         }
 
+        // The ranges are read separately: loading qmLadderRules on the returned models
+        // would add the rules to the API response.
+        $flagged = $user->userSettings?->isRanked2v2Locked() ?? false;
+        $ranges = $flagged ? QmLadderRules::pluck('restricted_elo_range', 'ladder_id') : collect();
+
         foreach ($ladders as $ladder)
         {
             // Show private ladders to ladder testers only
@@ -150,7 +155,9 @@ class Ladder extends Model
                 }
             }
 
-            if ($ladder->ladder_type == Ladder::TWO_VS_TWO && !$user->userSettings->allow_2v2_ladders) { // user is not allowed to queue on 2v2 ladders
+            // Flagged users can only queue on 2v2 ladders which have a restricted ELO range
+            if ($flagged && $ladder->ladder_type == Ladder::TWO_VS_TWO && (int) ($ranges[$ladder->id] ?? 0) === 0)
+            {
                 continue;
             }
 

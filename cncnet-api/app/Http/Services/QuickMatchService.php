@@ -9,6 +9,7 @@ use App\Models\Game;
 use App\Models\IpAddress;
 use App\Models\Ladder;
 use App\Models\LadderHistory;
+use App\Models\Player;
 use App\Models\PlayerGameReport;
 use App\Models\QmLadderRules;
 use App\Models\QmMap;
@@ -299,6 +300,20 @@ class QuickMatchService
         if (empty($alert)) return null;
 
         return $alert;
+    }
+
+    /**
+     * Message for a restricted player joining a 2v2 queue, or null if none applies.
+     * Observers don't play in the match, so the range does not apply to them.
+     */
+    public function restrictedRangeAlert(Ladder $ladder, Player $player, QmMatchPlayer $qmPlayer): ?string
+    {
+        if ($qmPlayer->isObserver() || !$ladder->isRanked2v2RestrictedFor($player->user))
+        {
+            return null;
+        }
+
+        return "@{$player->username} Your ranked 2v2 matchmaking is limited: you only match players with a similar ELO rating, so you may wait longer for a match. This is not a ban.<br>\n<br>\n";
     }
 
     public function createOrUpdateQueueEntry($player, $qmPlayer, $history, $gameType)
