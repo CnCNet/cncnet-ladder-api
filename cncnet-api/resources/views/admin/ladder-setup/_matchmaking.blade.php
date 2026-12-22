@@ -34,6 +34,15 @@
                     <input id="qm_points_per_second" type="number" step="0.05" name="points_per_second" class="form-control" value="{{ $rule->points_per_second }}" />
                 </div>
 
+                <div class="col-12">
+                    <label for="qm_restricted_elo_range" class="form-label">Restricted player ELO range</label>
+                    <input id="qm_restricted_elo_range" type="number" min="0" step="1" name="restricted_elo_range" class="form-control" value="{{ $rule->restricted_elo_range }}" />
+                    <div class="form-text">
+                        2v2 ladders only. Users who are not "Allowed to play 2v2 ladders" can queue here, but only match players within this many ELO points.
+                        It never widens with wait time. 0 keeps them locked out.
+                    </div>
+                </div>
+
                 <div class="col-12 col-md-6">
                     <label for="qm_point_filter_rank_threshold" class="form-label">Min Rank for Pt Filter to be Disabled</label>
                     <input id="qm_point_filter_rank_threshold" min="0" type="number" name="point_filter_rank_threshold" class="form-control" value="{{ $rule->point_filter_rank_threshold }}" />

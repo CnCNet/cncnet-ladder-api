@@ -177,7 +177,7 @@ class LadderSetupPageTest extends TestCase
         $sections = [
             'factions' => ['allowed_sides_present', 'all_sides'],
             'maps' => ['map_vetoes', 'reduce_map_repeats', 'use_elo_map_picker', 'show_map_preview'],
-            'matchmaking' => ['player_count', 'match_ai_after_seconds', 'max_difference', 'rating_per_second', 'max_points_difference', 'points_per_second', 'point_filter_rank_threshold', 'tier2_rating', 'max_active_players'],
+            'matchmaking' => ['player_count', 'match_ai_after_seconds', 'max_difference', 'rating_per_second', 'max_points_difference', 'points_per_second', 'restricted_elo_range', 'point_filter_rank_threshold', 'tier2_rating', 'max_active_players'],
             'scoring' => ['wol_k', 'upset_k', 'upset_k_loser_multiplier', 'fixed_points', 'no_negative_points'],
             'game-client' => ['bail_time', 'bail_fps', 'replays', 'ladder_rules_message', 'ladder_discord'],
         ];
@@ -209,6 +209,15 @@ class LadderSetupPageTest extends TestCase
         $this->assertStringContainsString('the winner may gain up to upset_k bonus points', $this->pane($html, 'scoring'));
         $this->assertStringContainsString('Bail Time (seconds)', $html);
         $this->assertStringContainsString('Match AI after (seconds)', $html);
+    }
+
+    public function test_matchmaking_tab_explains_zero_range_keeps_users_locked(): void
+    {
+        $this->makeRule();
+
+        $this->actingAs($this->ladderAdmin())->get($this->url . '?tab=matchmaking')->assertOk()
+            ->assertSee('Restricted player ELO range')
+            ->assertSee('0 keeps them locked out.');
     }
 
     // FR-011, FR-012
