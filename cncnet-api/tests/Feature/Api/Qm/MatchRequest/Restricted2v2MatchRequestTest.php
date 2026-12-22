@@ -51,7 +51,7 @@ class Restricted2v2MatchRequestTest extends TestCase
         $user = $this->makeUser($name);
         if ($restricted)
         {
-            UserSettings::where('user_id', $user->id)->update(['allow_2v2_ladders' => false]);
+            UserSettings::where('user_id', $user->id)->update(['unrestricted_2v2' => false]);
         }
         $player = $this->makePlayerForLadder($name, $this->ladder, $user);
         $this->makePlayerHistory($player, $this->history);

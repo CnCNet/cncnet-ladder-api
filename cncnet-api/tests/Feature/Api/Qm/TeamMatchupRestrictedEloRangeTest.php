@@ -82,7 +82,7 @@ class TeamMatchupRestrictedEloRangeTest extends TestCase
 
         if ($flagged !== null)
         {
-            $this->makeSettings($user, ['allow_2v2_ladders' => !$flagged, 'disabledPointFilter' => $filterOff]);
+            $this->makeSettings($user, ['unrestricted_2v2' => !$flagged, 'disabledPointFilter' => $filterOff]);
         }
         if ($rating !== null)
         {

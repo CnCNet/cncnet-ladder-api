@@ -266,20 +266,20 @@ class AccountSettingsPageTest extends TestCase
     public function test_locked_user_sees_ranked_2v2_locked_notice(): void
     {
         $user = $this->makeUser('Locked');
-        $this->makeSettings($user, ['allow_2v2_ladders' => 0]);
+        $this->makeSettings($user, ['unrestricted_2v2' => 0]);
 
         $this->actingAs($user)->get(self::URL . '?tab=quick-match')->assertOk()
             ->assertSee('Ranked 2v2 locked')
             ->assertSee('not a ban')
             ->assertSee('practice in unranked 2v2')
             ->assertSee('<a href="https://discord.gg/grHVS7DZsJ" target="_blank" rel="noopener noreferrer">CnCNet Discord</a>', false)
-            ->assertDontSee('name="allow_2v2_ladders"', false);
+            ->assertDontSee('name="unrestricted_2v2"', false);
     }
 
     public function test_allowed_user_does_not_see_ranked_2v2_locked_notice(): void
     {
         $user = $this->makeUser('Allowed');
-        $this->makeSettings($user, ['allow_2v2_ladders' => 1]);
+        $this->makeSettings($user, ['unrestricted_2v2' => 1]);
 
         $this->actingAs($user)->get(self::URL . '?tab=quick-match')->assertOk()
             ->assertDontSee('Ranked 2v2 locked')
@@ -313,7 +313,7 @@ class AccountSettingsPageTest extends TestCase
         $this->make2v2Ladder('Alpha 2v2', 200);
         $this->make2v2Ladder('Beta 2v2', 0);
         $user = $this->makeUser('Flagged');
-        $this->makeSettings($user, ['allow_2v2_ladders' => 0]);
+        $this->makeSettings($user, ['unrestricted_2v2' => 0]);
 
         $html = $this->quickMatchTab($user);
 
@@ -330,7 +330,7 @@ class AccountSettingsPageTest extends TestCase
     {
         $this->make2v2Ladder('Beta 2v2', 0);
         $user = $this->makeUser('Flagged');
-        $this->makeSettings($user, ['allow_2v2_ladders' => 0]);
+        $this->makeSettings($user, ['unrestricted_2v2' => 0]);
 
         $html = $this->quickMatchTab($user);
 
@@ -342,7 +342,7 @@ class AccountSettingsPageTest extends TestCase
     {
         $this->make2v2Ladder('Alpha 2v2', 200);
         $allowed = $this->makeUser('Allowed');
-        $this->makeSettings($allowed, ['allow_2v2_ladders' => 1]);
+        $this->makeSettings($allowed, ['unrestricted_2v2' => 1]);
 
         foreach ([$allowed, $this->makeUser('NoSettings')] as $user)
         {
@@ -358,7 +358,7 @@ class AccountSettingsPageTest extends TestCase
         $this->make2v2Ladder('Alpha 2v2', 200);
         $this->make2v2Ladder('Secret 2v2', 200, true);
         $user = $this->makeUser('Flagged');
-        $this->makeSettings($user, ['allow_2v2_ladders' => 0]);
+        $this->makeSettings($user, ['unrestricted_2v2' => 0]);
 
         $html = $this->quickMatchTab($user);
 

@@ -104,7 +104,7 @@
 
                     <p class="mt-2 mb-2">
                         <label>
-                            <input type="checkbox" id="allow_2v2_ladders" name="allow_2v2_ladders" {{ $user->userSettings?->allow_2v2_ladders ? 'checked' : '' }} />
+                            <input type="checkbox" id="unrestricted_2v2" name="unrestricted_2v2" {{ $user->userSettings?->unrestricted_2v2 ? 'checked' : '' }} />
                             Unrestricted 2v2 matchmaking
                         </label>
                         <small class="form-text d-block">

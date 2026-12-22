@@ -47,7 +47,7 @@ class AllowedLaddersRestricted2v2Test extends TestCase
         $this->makeLadder('Locked', 'yy', 0);
         $this->makeLadder('No rules', 'zz', null);
         $user = $this->makeUser('rookie');
-        $this->makeSettings($user, ['allow_2v2_ladders' => false]);
+        $this->makeSettings($user, ['unrestricted_2v2' => false]);
 
         $list = $this->abbreviations($this->ladderList($user));
 
@@ -67,7 +67,7 @@ class AllowedLaddersRestricted2v2Test extends TestCase
     {
         $this->makeLadder('Ranged', 'xx', 200);
         $user = $this->makeUser('rookie');
-        $this->makeSettings($user, ['allow_2v2_ladders' => false]);
+        $this->makeSettings($user, ['unrestricted_2v2' => false]);
 
         $list = $this->ladderList($user);
 

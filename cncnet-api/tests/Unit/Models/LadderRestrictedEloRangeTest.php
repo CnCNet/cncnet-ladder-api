@@ -32,7 +32,7 @@ class LadderRestrictedEloRangeTest extends TestCase
         if ($allowed2v2 !== null)
         {
             $settings = new UserSettings();
-            $settings->allow_2v2_ladders = $allowed2v2;
+            $settings->unrestricted_2v2 = $allowed2v2;
         }
 
         $user = new User();
