@@ -98,11 +98,21 @@
                 <p class="form-text mt-2 mb-0">
                     New players only get tier 1 maps on 2v2 ladders until they have played enough games there. After that all maps unlock,
                     and this setting lets you stay on fewer maps. It has no effect until then. The most restricted player in a match decides the maps.
-                    @if (!empty($teamMapUnlockLadders) && $teamMapUnlockLadders->isNotEmpty())
-                        Games needed:
-                        @foreach ($teamMapUnlockLadders as $l){{ $l->name }}: {{ $l->qmLadderRules->team_map_unlock_games }}@if (!$loop->last), @endif @endforeach.
-                    @endif
                 </p>
+                @if (!empty($teamMapUnlockProgress) && $teamMapUnlockProgress->isNotEmpty())
+                    <p class="form-text mt-2 mb-1">Your progress:</p>
+                    <ul class="form-text mb-0">
+                        @foreach ($teamMapUnlockProgress as $progress)
+                            <li>
+                                @if ($progress->games >= $progress->threshold)
+                                    {{ $progress->name }}: all maps unlocked
+                                @else
+                                    {{ $progress->name }}: {{ $progress->games }} / {{ $progress->threshold }} games, Tier 1 maps only for now
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
             </div>
         </div>
     </div>

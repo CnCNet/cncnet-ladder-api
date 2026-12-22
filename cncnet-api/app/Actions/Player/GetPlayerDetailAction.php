@@ -164,7 +164,8 @@ class GetPlayerDetailAction
         $alerts = [];
 
         if ($authenticatedUser && ($playerUser->id === $authenticatedUser->id || $userIsMod)) {
-            $alerts = $player->alerts;
+            // Automated alerts are for the player only, not for moderators.
+            $alerts = $playerUser->id === $authenticatedUser->id ? $player->alerts : $player->moderatorAlerts;
             $ban = $playerUser->getBan();
 
             if ($ban) {

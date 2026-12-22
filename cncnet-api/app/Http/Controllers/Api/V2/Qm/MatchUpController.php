@@ -10,6 +10,7 @@ use App\Http\Services\PlayerService;
 use App\Http\Services\QmCanceledMatchService;
 use App\Http\Services\QuickMatchService;
 use App\Http\Services\QuickMatchSpawnService;
+use App\Http\Services\TeamMapTierUnlockService;
 use App\Jobs\Qm\FindOpponentJob;
 use App\Models\Game;
 use App\Models\IpAddress;
@@ -282,6 +283,9 @@ class MatchUpController
                     'Side (' . $request->side . ') is not allowed'
                 );
             }
+
+            // New queue session: tell team ladder players about the map tier lock (picked up by checkForAlerts below)
+            app(TeamMapTierUnlockService::class)->notifyOnQueueStart($ladder, $player, (bool) $qmPlayer->is_observer);
         }
 
         // Important check, sent from qm client

@@ -49,10 +49,23 @@ class AccountSettingsPageTest extends TestCase
         $this->assertSame($checked, str_contains($m[0], 'checked'), "Input {$id} checked state");
     }
 
-    private function ladderWithUnlock(string $name, int $games): void
+    private function ladderWithUnlock(string $name, int $games): \App\Models\Ladder
     {
         $ladder = \App\Models\Ladder::factory()->create(['name' => $name]);
         \App\Models\QmLadderRules::factory()->create(['ladder_id' => $ladder->id, 'team_map_unlock_games' => $games]);
+
+        return $ladder;
+    }
+
+    private function recordGames(\App\Models\Ladder $ladder, User $user, int $n): void
+    {
+        $player = \App\Models\Player::create(['user_id' => $user->id, 'username' => $user->name . 'P', 'ladder_id' => $ladder->id]);
+        for ($i = 0; $i < $n; $i++)
+        {
+            $gameId = \Illuminate\Support\Facades\DB::table('games')->insertGetId(['ladder_history_id' => 0]);
+            $reportId = \Illuminate\Support\Facades\DB::table('game_reports')->insertGetId(['game_id' => $gameId, 'player_id' => $player->id, 'valid' => 1, 'best_report' => 1]);
+            \Illuminate\Support\Facades\DB::table('player_game_reports')->insert(['game_id' => $gameId, 'game_report_id' => $reportId, 'player_id' => $player->id, 'spectator' => 0]);
+        }
     }
 
     public function test_team_map_pool_select_shows_stored_preference(): void
@@ -76,7 +89,32 @@ class AccountSettingsPageTest extends TestCase
 
         $html = $this->actingAs($user)->get(self::URL . '?tab=quick-match')->assertOk()->getContent();
 
-        $this->assertStringContainsString('Red Alert 2 2v2: 25', $html);
+        $this->assertStringContainsString('Red Alert 2 2v2: 0 / 25 games, Tier 1 maps only for now', $html);
+    }
+
+    public function test_team_map_pool_shows_progress_while_locked(): void
+    {
+        $ladder = $this->ladderWithUnlock('Red Alert 2 2v2', 25);
+        $user = $this->makeUser('TeamLocked', User::User);
+        $this->makeSettings($user);
+        $this->recordGames($ladder, $user, 12);
+
+        $html = $this->actingAs($user)->get(self::URL . '?tab=quick-match')->assertOk()->getContent();
+
+        $this->assertStringContainsString('Red Alert 2 2v2: 12 / 25 games, Tier 1 maps only for now', $html);
+    }
+
+    public function test_team_map_pool_shows_unlocked_at_threshold(): void
+    {
+        $ladder = $this->ladderWithUnlock('Red Alert 2 2v2', 25);
+        $user = $this->makeUser('TeamUnlocked', User::User);
+        $this->makeSettings($user);
+        $this->recordGames($ladder, $user, 25);
+
+        $html = $this->actingAs($user)->get(self::URL . '?tab=quick-match')->assertOk()->getContent();
+
+        $this->assertStringContainsString('Red Alert 2 2v2: all maps unlocked', $html);
+        $this->assertStringNotContainsString('Tier 1 maps only for now', $html);
     }
 
     public function test_team_map_pool_defaults_to_all_maps_without_settings_row(): void
@@ -96,7 +134,7 @@ class AccountSettingsPageTest extends TestCase
         $html = $this->actingAs($user)->get(self::URL . '?tab=quick-match')->assertOk()->getContent();
 
         $this->assertStringContainsString('Team Ladder Map Pool', $html);
-        $this->assertStringNotContainsString('Games needed', $html);
+        $this->assertStringNotContainsString('Your progress:', $html);
     }
 
     // FR-001

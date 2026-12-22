@@ -114,6 +114,26 @@ class TeamMapTierUnlockMatchRequestTest extends TestCase
         Log::shouldHaveReceived('info')->withArgs(fn ($m) => str_contains($m, 'No common maps left within the allowed map tiers'))->atLeast()->once();
     }
 
+    public function test_new_player_is_told_about_tier_one_on_first_request_only(): void
+    {
+        $first = $this->request($this->players[0], [1, 1, 1, 1])->json();
+        Carbon::setTestNow($this->date->clone()->addSeconds(8));
+        $checkback = $this->request($this->players[0], [1, 1, 1, 1])->json();
+
+        $this->assertStringContainsString('@test1 New to', $first['warning'] ?? '');
+        $this->assertStringContainsString('(0/25 so far)', $first['warning']);
+        $this->assertArrayNotHasKey('warning', $checkback);
+        $this->assertSame(1, \App\Models\PlayerAlert::count());
+    }
+
+    public function test_experienced_player_gets_no_tier_alert(): void
+    {
+        $response = $this->request($this->players[1], [1, 1, 1, 1])->json();
+
+        $this->assertArrayNotHasKey('warning', $response);
+        $this->assertSame(0, \App\Models\PlayerAlert::count());
+    }
+
     public function test_threshold_zero_matches_on_any_common_map(): void
     {
         $this->ladder->qmLadderRules->update(['team_map_unlock_games' => 0]);

@@ -315,10 +315,16 @@ class AccountController extends Controller
 
         $deletionScheduledFor = app(AccountDeletionService::class)->pendingUntil($user);
 
-        $teamMapUnlockLadders = \App\Models\Ladder::whereHas('qmLadderRules', fn ($q) => $q->where('team_map_unlock_games', '>', 0))
-            ->with('qmLadderRules')->orderBy('name')->get();
+        $tierService = app(\App\Http\Services\TeamMapTierUnlockService::class);
+        $teamMapUnlockProgress = \App\Models\Ladder::whereHas('qmLadderRules', fn ($q) => $q->where('team_map_unlock_games', '>', 0))
+            ->with('qmLadderRules')->orderBy('name')->get()
+            ->map(fn ($ladder) => (object) [
+                'name' => $ladder->name,
+                'threshold' => (int) $ladder->qmLadderRules->team_map_unlock_games,
+                'games' => $tierService->countLifetimeGames($ladder, collect([$user]))[$user->id] ?? 0,
+            ]);
 
-        return view('auth.account-settings', compact('user', 'userSettings', 'tabs', 'activeTab', 'avatarMaxKb', 'deletionScheduledFor', 'teamMapUnlockLadders'));
+        return view('auth.account-settings', compact('user', 'userSettings', 'tabs', 'activeTab', 'avatarMaxKb', 'deletionScheduledFor', 'teamMapUnlockProgress'));
     }
 
     /**

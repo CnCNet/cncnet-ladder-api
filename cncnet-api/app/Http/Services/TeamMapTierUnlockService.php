@@ -3,7 +3,10 @@
 namespace App\Http\Services;
 
 use App\Models\Ladder;
+use App\Models\Player;
+use App\Models\PlayerAlert;
 use App\Models\QmMap;
+use App\Models\TeamMapTierNotice;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -116,6 +119,96 @@ class TeamMapTierUnlockService
         }
 
         return $result;
+    }
+
+    public const ALERT_DAYS = 30;
+
+    /**
+     * Tells a player about the map tier lock when they start a queue session on a team ladder:
+     * once while locked, and once when they first queue after unlocking (only if they had the
+     * locked alert). Tracked per primary account and ladder. Never throws: queueing must go on.
+     */
+    public function notifyOnQueueStart(Ladder $ladder, Player $player, bool $isObserver = false): void
+    {
+        try
+        {
+            $rules = $ladder->qmLadderRules;
+            $threshold = (int) ($rules?->team_map_unlock_games ?? 0);
+            if ($threshold <= 0 || $ladder->clans_allowed || (int) $rules->player_count !== 4)
+            {
+                return;
+            }
+
+            $user = $player->user;
+            if (!$user || $isObserver)
+            {
+                return;
+            }
+
+            $notice = TeamMapTierNotice::firstOrNew([
+                'user_id' => (int) $user->primaryId(),
+                'ladder_id' => $ladder->id,
+            ]);
+            if ($notice->unlocked_at !== null)
+            {
+                return;
+            }
+
+            $games = $this->countLifetimeGames($ladder, collect([$user]))[$user->id] ?? 0;
+
+            if ($games < $threshold)
+            {
+                if ($notice->locked_alerted_at === null)
+                {
+                    $this->createAlert($player, $this->lockedMessage($ladder, $games, $threshold));
+                    $notice->locked_alerted_at = now();
+                    $notice->save();
+                }
+                return;
+            }
+
+            $notice->unlocked_at = now();
+            if ($notice->locked_alerted_at !== null)
+            {
+                $this->createAlert($player, $this->unlockedMessage($ladder, $threshold));
+                $notice->unlocked_alerted_at = now();
+            }
+            $notice->save();
+        }
+        catch (\Throwable $e)
+        {
+            Log::error('Team map tier alert failed: ' . $e->getMessage(), [
+                'player_id' => $player->id,
+                'ladder_id' => $ladder->id,
+            ]);
+        }
+    }
+
+    private function createAlert(Player $player, string $message): void
+    {
+        $alert = new PlayerAlert;
+        $alert->player_id = $player->id;
+        $alert->message = $message;
+        $alert->automated = true;
+        $alert->expires_at = now()->addDays(self::ALERT_DAYS);
+        $alert->save();
+    }
+
+    private function lockedMessage(Ladder $ladder, int $games, int $threshold): string
+    {
+        $tierOneMaps = $ladder->mapPool
+            ? $ladder->mapPool->maps()->where('map_tier', 1)->count()
+            : 0;
+        $maps = $tierOneMaps > 0 ? "{$tierOneMaps} Tier 1 maps" : 'Tier 1 maps';
+
+        return 'New to ' . e($ladder->name) . "? You'll play on the {$maps} until you've played {$threshold} games"
+            . " ({$games}/{$threshold} so far). More maps unlock after that.";
+    }
+
+    private function unlockedMessage(Ladder $ladder, int $threshold): string
+    {
+        return "You've played {$threshold} games on " . e($ladder->name) . ', so all maps are now unlocked.'
+            . ' Prefer fewer maps? Choose Tier 1 only or Tiers 1–2 in Account settings → Quick Match → Team Ladder Map Pool.';
     }
 
     /** Player max tier: 1 while locked, else the preference (1, 2) or null = unlimited. */
