@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Account;
 
+use App\Models\Ladder;
+use App\Models\QmLadderRules;
 use App\Models\User;
 use DOMDocument;
 use DOMXPath;
@@ -352,20 +354,20 @@ class AccountSettingsPageTest extends TestCase
     public function test_locked_user_sees_ranked_2v2_locked_notice(): void
     {
         $user = $this->makeUser('Locked');
-        $this->makeSettings($user, ['allow_2v2_ladders' => 0]);
+        $this->makeSettings($user, ['unrestricted_2v2' => 0]);
 
         $this->actingAs($user)->get(self::URL . '?tab=quick-match')->assertOk()
             ->assertSee('Ranked 2v2 locked')
             ->assertSee('not a ban')
             ->assertSee('practice in unranked 2v2')
             ->assertSee('<a href="https://discord.gg/grHVS7DZsJ" target="_blank" rel="noopener noreferrer">CnCNet Discord</a>', false)
-            ->assertDontSee('name="allow_2v2_ladders"', false);
+            ->assertDontSee('name="unrestricted_2v2"', false);
     }
 
     public function test_allowed_user_does_not_see_ranked_2v2_locked_notice(): void
     {
         $user = $this->makeUser('Allowed');
-        $this->makeSettings($user, ['allow_2v2_ladders' => 1]);
+        $this->makeSettings($user, ['unrestricted_2v2' => 1]);
 
         $this->actingAs($user)->get(self::URL . '?tab=quick-match')->assertOk()
             ->assertDontSee('Ranked 2v2 locked')
@@ -379,5 +381,76 @@ class AccountSettingsPageTest extends TestCase
         $this->actingAs($user)->get(self::URL . '?tab=quick-match')->assertOk()
             ->assertDontSee('Ranked 2v2 locked');
         $this->assertNull($this->settingsOf($user));
+    }
+
+    private function make2v2Ladder(string $name, int $range, bool $private = false): void
+    {
+        $ladder = Ladder::factory()->create(['name' => $name, 'private' => $private]);
+        $ladder->ladder_type = Ladder::TWO_VS_TWO;
+        $ladder->save();
+        QmLadderRules::factory()->create(['ladder_id' => $ladder->id, 'restricted_elo_range' => $range]);
+    }
+
+    private function quickMatchTab(User $user): string
+    {
+        return $this->actingAs($user)->get(self::URL . '?tab=quick-match')->assertOk()->getContent();
+    }
+
+    public function test_flagged_user_sees_limited_and_locked_2v2_ladders(): void
+    {
+        $this->make2v2Ladder('Alpha 2v2', 200);
+        $this->make2v2Ladder('Beta 2v2', 0);
+        $user = $this->makeUser('Flagged');
+        $this->makeSettings($user, ['unrestricted_2v2' => 0]);
+
+        $html = $this->quickMatchTab($user);
+
+        $this->assertStringContainsString('Ranked 2v2 limited matchmaking', $html);
+        $this->assertStringContainsString('You can play ranked 2v2 on Alpha 2v2.', $html);
+        $this->assertStringContainsString('may wait longer', $html);
+        $this->assertStringContainsString('not a ban', $html);
+        $this->assertStringContainsString('https://discord.gg/grHVS7DZsJ', $html);
+        $this->assertStringContainsString('Still locked for your account: Beta 2v2.', $html);
+        $this->assertStringNotContainsString('Ranked 2v2 locked', $html);
+    }
+
+    public function test_flagged_user_sees_locked_notice_when_no_ladder_has_a_range(): void
+    {
+        $this->make2v2Ladder('Beta 2v2', 0);
+        $user = $this->makeUser('Flagged');
+        $this->makeSettings($user, ['unrestricted_2v2' => 0]);
+
+        $html = $this->quickMatchTab($user);
+
+        $this->assertStringContainsString('Ranked 2v2 locked', $html);
+        $this->assertStringNotContainsString('Ranked 2v2 limited matchmaking', $html);
+    }
+
+    public function test_unflagged_user_sees_no_2v2_notice_when_a_ladder_has_a_range(): void
+    {
+        $this->make2v2Ladder('Alpha 2v2', 200);
+        $allowed = $this->makeUser('Allowed');
+        $this->makeSettings($allowed, ['unrestricted_2v2' => 1]);
+
+        foreach ([$allowed, $this->makeUser('NoSettings')] as $user)
+        {
+            $html = $this->quickMatchTab($user);
+
+            $this->assertStringNotContainsString('Ranked 2v2 locked', $html);
+            $this->assertStringNotContainsString('Ranked 2v2 limited matchmaking', $html);
+        }
+    }
+
+    public function test_private_2v2_ladder_is_not_named_in_notice(): void
+    {
+        $this->make2v2Ladder('Alpha 2v2', 200);
+        $this->make2v2Ladder('Secret 2v2', 200, true);
+        $user = $this->makeUser('Flagged');
+        $this->makeSettings($user, ['unrestricted_2v2' => 0]);
+
+        $html = $this->quickMatchTab($user);
+
+        $this->assertStringContainsString('Ranked 2v2 limited matchmaking', $html);
+        $this->assertStringNotContainsString('Secret 2v2', $html);
     }
 }

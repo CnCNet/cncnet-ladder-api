@@ -915,7 +915,7 @@ class AdminController extends Controller
         }
 
         $user->userSettings->is_anonymous = $request->is_anonymous == "on" ? true : false;
-        $user->userSettings->allow_2v2_ladders = $request->allow_2v2_ladders == "on" ? true : false;
+        $user->userSettings->unrestricted_2v2 = $request->unrestricted_2v2 == "on" ? true : false;
         $user->userSettings->save();
 
         $duplicates = $this->loadDuplicateDataForUser($user);

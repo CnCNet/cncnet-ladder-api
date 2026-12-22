@@ -30,7 +30,7 @@ class UserSettings extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['allow_2v2_ladders', 'is_anonymous', 'other_setting1', 'other_setting2', 'observer_mode', 'disabledPointFilter', 'team_max_map_tier'])
+            ->logOnly(['unrestricted_2v2', 'is_anonymous', 'other_setting1', 'other_setting2', 'observer_mode', 'disabledPointFilter', 'team_max_map_tier'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();
     }
@@ -54,12 +54,33 @@ class UserSettings extends Model
     }
 
     /**
-     * Ranked 2v2 is locked when an admin has set allow_2v2_ladders to false.
+     * True when an admin has set unrestricted_2v2 to false. On each 2v2 ladder this means
+     * locked (restricted ELO range 0) or restricted to that range (above 0).
      * An unsaved instance (no row yet) has null and counts as allowed, matching the column default.
      */
     public function isRanked2v2Locked(): bool
     {
-        return $this->allow_2v2_ladders !== null && !$this->allow_2v2_ladders;
+        // Migrations run by hand after a deploy. Until then rows still have the old column name,
+        // and flagged users must stay flagged.
+        $unrestricted = $this->unrestricted_2v2 ?? $this->allow_2v2_ladders;
+
+        return $unrestricted !== null && !$unrestricted;
+    }
+
+    /**
+     * The preferences API returns this model as JSON, so clients keep getting the old key name.
+     */
+    public function toArray(): array
+    {
+        $data = parent::toArray();
+
+        if (array_key_exists('unrestricted_2v2', $data))
+        {
+            $data['allow_2v2_ladders'] = $data['unrestricted_2v2'];
+            unset($data['unrestricted_2v2']);
+        }
+
+        return $data;
     }
 
     public function user()

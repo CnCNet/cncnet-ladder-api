@@ -487,10 +487,10 @@ class AccountSettingsUpdateTest extends TestCase
     public function test_quick_match_form_cannot_unlock_ranked_2v2(): void
     {
         $user = $this->makeUser('StayLocked');
-        $this->makeSettings($user, ['allow_2v2_ladders' => 0]);
+        $this->makeSettings($user, ['unrestricted_2v2' => 0]);
 
-        $this->save($user, ['allow_2v2_ladders' => 1, 'match_ai' => 1], 'quick-match');
+        $this->save($user, ['unrestricted_2v2' => 1, 'match_ai' => 1], 'quick-match');
 
-        $this->assertEquals(0, $this->settingsOf($user)->allow_2v2_ladders);
+        $this->assertEquals(0, $this->settingsOf($user)->unrestricted_2v2);
     }
 }

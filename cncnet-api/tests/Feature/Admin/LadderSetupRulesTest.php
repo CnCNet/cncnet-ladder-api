@@ -338,4 +338,55 @@ class LadderSetupRulesTest extends TestCase
         $this->assertSame(1, QmLadderRules::where('ladder_id', $this->ladder->id)->count());
         $this->assertNotNull($rule->fresh());
     }
+
+    public function test_restricted_elo_range_is_saved(): void
+    {
+        $rule = $this->makeRule();
+
+        $this->postRules(['id' => $rule->id, 'restricted_elo_range' => '200'])
+            ->assertSessionHas('success', 'Changes Saved');
+
+        $this->assertEquals(200, $rule->fresh()->restricted_elo_range);
+    }
+
+    public function test_invalid_restricted_elo_range_is_rejected_and_nothing_saved(): void
+    {
+        $rule = $this->makeRule(['restricted_elo_range' => 200, 'player_count' => 4]);
+
+        foreach (['-1', '', 'abc', '1.5', '10001'] as $value)
+        {
+            $this->postRules(['id' => $rule->id, 'restricted_elo_range' => $value, 'player_count' => 2])
+                ->assertSessionHasErrors('restricted_elo_range');
+
+            $rule->refresh();
+            $this->assertEquals(200, $rule->restricted_elo_range, "Value '{$value}' changed the range");
+            $this->assertEquals(4, $rule->player_count, "Value '{$value}' saved other fields");
+        }
+    }
+
+    public function test_restricted_assumed_elo_is_saved_and_validated(): void
+    {
+        $rule = $this->makeRule();
+        $this->assertEquals(1100, $rule->fresh()->restricted_assumed_elo);
+
+        $this->postRules(['id' => $rule->id, 'restricted_assumed_elo' => '1050'])
+            ->assertSessionHas('success', 'Changes Saved');
+        $this->assertEquals(1050, $rule->fresh()->restricted_assumed_elo);
+
+        foreach (['-1', '', 'abc', '10001'] as $value)
+        {
+            $this->postRules(['id' => $rule->id, 'restricted_assumed_elo' => $value])
+                ->assertSessionHasErrors('restricted_assumed_elo');
+            $this->assertEquals(1050, $rule->fresh()->restricted_assumed_elo);
+        }
+    }
+
+    public function test_restricted_elo_range_untouched_when_absent(): void
+    {
+        $rule = $this->makeRule(['restricted_elo_range' => 200]);
+
+        $this->postRules(['id' => $rule->id, 'wol_k' => 40]);
+
+        $this->assertEquals(200, $rule->fresh()->restricted_elo_range);
+    }
 }
