@@ -36,11 +36,12 @@ class QmLadderRules extends Model
         'max_points_difference', 'points_per_second', 'use_elo_points', 'wol_k',
         'upset_k', 'upset_k_loser_multiplier', 'fixed_points', 'no_negative_points',
         'show_map_preview', 'reduce_map_repeats', 'use_ranked_map_picker', 'replays',
+        'team_map_unlock_games',
         'restricted_elo_range', 'restricted_assumed_elo'
     ];
 
     // Ladder API responses serialise the loaded rules; these columns are for admins and matchmaking only.
-    protected $hidden = ['restricted_elo_range', 'restricted_assumed_elo'];
+    protected $hidden = ['restricted_elo_range', 'restricted_assumed_elo', 'team_map_unlock_games'];
 
     /** Rated games a restricted player needs before their own ELO is trusted when it is above the assumed one. */
     public const RESTRICTED_MIN_RATED_GAMES = 10;
@@ -72,6 +73,7 @@ class QmLadderRules extends Model
         $rules->show_map_preview = true;
         $rules->replays = self::REPLAYS_DISABLED;
         $rules->use_ranked_map_picker = false;
+        $rules->team_map_unlock_games = 0;
         $rules->reduce_map_repeats = 0; //number of recent maps to exclude from next played game
 
         return $rules;

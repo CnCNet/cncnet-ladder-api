@@ -2,6 +2,7 @@
 
 namespace App\Extensions\Qm\Matchup;
 
+use App\Http\Services\TeamMapTierUnlockService;
 use App\Models\Game;
 use App\Models\Ladder;
 use App\Models\QmQueueEntry;
@@ -157,6 +158,14 @@ class TeamMatchupHandler extends BaseMatchupHandler
 
         Log::debug("  Map validation: {$mapCount} common maps available");
 
+        $allowedQmMaps = app(TeamMapTierUnlockService::class)->filterAllowedMaps($ladder, $players, $commonQmMaps);
+        if ($allowedQmMaps->isEmpty())
+        {
+            Log::info("  MATCH FAILED: No common maps left within the allowed map tiers");
+            Log::info("=== TeamMatchup END for {$playerInQueue} - NO MATCH ===\n");
+            return;
+        }
+
         // Add observers to the match if there is any (maximum of one observer per match)
         // Priority 1: observe_only players
         // Priority 2: play_and_observe players who were excluded from the match
@@ -211,7 +220,7 @@ class TeamMatchupHandler extends BaseMatchupHandler
         Log::info("  MATCH CREATED: All validations passed, creating match...");
 
         // Start the match with all other players and other observers if there is any
-        $qmMatch = $this->createTeamMatch($commonQmMaps, $teamAPlayers, $teamBPlayers, $observers, $stats);
+        $qmMatch = $this->createTeamMatch($allowedQmMaps, $teamAPlayers, $teamBPlayers, $observers, $stats);
 
         $mapName = $qmMatch->map->description ?? 'Unknown';
         Log::info("  Map selected: {$mapName}");

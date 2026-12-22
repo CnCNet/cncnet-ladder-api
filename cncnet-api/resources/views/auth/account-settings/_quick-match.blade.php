@@ -107,6 +107,36 @@
                 </p>
             </div>
         </div>
+
+        <div class="col-12 col-lg-6">
+            <div class="player-box player-card h-100">
+                <h5 class="account-settings-card-title">Team Ladder Map Pool</h5>
+                <label for="settings_team_max_map_tier" class="form-label">Maps for 2v2 ladders</label>
+                <select id="settings_team_max_map_tier" name="team_max_map_tier" class="form-select">
+                    @foreach (\App\Models\UserSettings::TEAM_MAP_TIER_OPTIONS as $value => $label)
+                        <option value="{{ $value }}" @selected((string) $userSettings->team_max_map_tier === (string) $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+                <p class="form-text mt-2 mb-0">
+                    New players only get tier 1 maps on 2v2 ladders until they have played enough games there. After that all maps unlock,
+                    and this setting lets you stay on fewer maps. It has no effect until then. The most restricted player in a match decides the maps.
+                </p>
+                @if (!empty($teamMapUnlockProgress) && $teamMapUnlockProgress->isNotEmpty())
+                    <p class="form-text mt-2 mb-1">Your progress:</p>
+                    <ul class="form-text mb-0">
+                        @foreach ($teamMapUnlockProgress as $progress)
+                            <li>
+                                @if ($progress->games >= $progress->threshold)
+                                    {{ $progress->name }}: all maps unlocked
+                                @else
+                                    {{ $progress->name }}: {{ $progress->games }} / {{ $progress->threshold }} games, Tier 1 maps only for now
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </div>
+        </div>
     </div>
 
     <div class="mt-4">

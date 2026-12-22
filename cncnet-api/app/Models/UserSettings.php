@@ -22,12 +22,15 @@ class UserSettings extends Model
         self::OBSERVER_MODE_OBSERVE_ONLY,
     ];
 
+    // Team ladder map preference once unlocked: NULL = all maps.
+    public const TEAM_MAP_TIER_OPTIONS = ['' => 'All maps', 1 => 'Tier 1 only', 2 => 'Tiers 1–2'];
+
     protected static $recordEvents = ['updated'];
 
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['unrestricted_2v2', 'is_anonymous', 'other_setting1', 'other_setting2', 'observer_mode', 'disabledPointFilter'])
+            ->logOnly(['unrestricted_2v2', 'is_anonymous', 'other_setting1', 'other_setting2', 'observer_mode', 'disabledPointFilter', 'team_max_map_tier'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();
     }

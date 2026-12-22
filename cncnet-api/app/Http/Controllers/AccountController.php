@@ -316,9 +316,19 @@ class AccountController extends Controller
 
         $deletionScheduledFor = app(AccountDeletionService::class)->pendingUntil($user);
 
+        $tierService = app(\App\Http\Services\TeamMapTierUnlockService::class);
+        $teamMapUnlockProgress = Ladder::where('private', false)
+            ->whereHas('qmLadderRules', fn ($q) => $q->where('team_map_unlock_games', '>', 0))
+            ->with('qmLadderRules')->orderBy('name')->get()
+            ->map(fn ($ladder) => (object) [
+                'name' => $ladder->name,
+                'threshold' => (int) $ladder->qmLadderRules->team_map_unlock_games,
+                'games' => $tierService->countLifetimeGames($ladder, collect([$user]))[$user->id] ?? 0,
+            ]);
+
         [$limited2v2Ladders, $locked2v2Ladders] = $this->flagged2v2Ladders($userSettings);
 
-        return view('auth.account-settings', compact('user', 'userSettings', 'tabs', 'activeTab', 'avatarMaxKb', 'deletionScheduledFor', 'limited2v2Ladders', 'locked2v2Ladders'));
+        return view('auth.account-settings', compact('user', 'userSettings', 'tabs', 'activeTab', 'avatarMaxKb', 'deletionScheduledFor', 'teamMapUnlockProgress', 'limited2v2Ladders', 'locked2v2Ladders'));
     }
 
     /**
@@ -416,6 +426,7 @@ class AccountController extends Controller
             ],
             'user_emoji' => ['nullable', 'string', new EmojiString(3)],
             'observer_mode' => ['nullable', 'string'],
+            'team_max_map_tier' => ['nullable', 'integer', 'in:1,2'],
         ], [
             'discord_profile.unique' => 'This discord profile is already being used by another user.',
         ]);
@@ -433,6 +444,11 @@ class AccountController extends Controller
                 {
                     $userSettings->{$field} = $request->boolean($field);
                 }
+            }
+
+            if ($request->has('team_max_map_tier'))
+            {
+                $userSettings->team_max_map_tier = $request->filled('team_max_map_tier') ? (int) $request->input('team_max_map_tier') : null;
             }
 
             $userSettings->applyObserverMode($user, $request->input('observer_mode'), 'web');

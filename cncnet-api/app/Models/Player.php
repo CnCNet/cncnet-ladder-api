@@ -328,6 +328,12 @@ class Player extends Model
         return $this->hasMany(PlayerAlert::class)->where('expires_at', '>', Carbon::now());
     }
 
+    /** Alerts written by moderators: system-created (automated) alerts left out. */
+    public function moderatorAlerts()
+    {
+        return $this->alerts()->where('automated', false);
+    }
+
 
     # Relationships
 

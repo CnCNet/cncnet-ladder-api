@@ -61,14 +61,14 @@ class Restricted2v2MatchRequestTest extends TestCase
         return $player;
     }
 
-    private function request(Player $player, string $type = 'match me up')
+    private function request(Player $player, string $type = 'match me up', array $mapSides = [1, 1, 1, 1])
     {
         return $this->jwtAuth(User::find($player->user_id))->post('/api/v1/qm/tl/' . $player->username, [
             'version' => '1.83',
             'type' => $type,
             'map_bitfield' => 234325324,
             'side' => 1,
-            'map_sides' => [1, 1, 1, 1],
+            'map_sides' => $mapSides,
         ]);
     }
 
@@ -188,16 +188,16 @@ class Restricted2v2MatchRequestTest extends TestCase
     }
 
     /** Everyone joins the queue, then polls again after a short wait. */
-    private function pollTwice(array $players): array
+    private function pollTwice(array $players, array $mapSides = [1, 1, 1, 1]): array
     {
         foreach ($players as $player)
         {
-            $this->request($player);
+            $this->request($player, 'match me up', $mapSides);
         }
 
         Carbon::setTestNow($this->date->clone()->addSeconds(8));
 
-        return array_map(fn (Player $player) => $this->request($player)->json('type'), $players);
+        return array_map(fn (Player $player) => $this->request($player, 'match me up', $mapSides)->json('type'), $players);
     }
 
     public function test_restricted_player_is_matched_within_range(): void
@@ -242,5 +242,58 @@ class Restricted2v2MatchRequestTest extends TestCase
         $this->assertNotNull($match);
         $this->assertSame(5, $match->players()->count());
         $this->assertTrue($match->players()->where('player_id', $observer->id)->where('is_observer', true)->exists());
+    }
+
+    /** Turns on the map tier lock. The pool's maps become tier 1, 1, 3 and 3, in veto order. */
+    private function lockMapTiers(): void
+    {
+        QmLadderRules::where('ladder_id', $this->ladder->id)->update(['team_map_unlock_games' => 25]);
+
+        foreach ($this->ladder->mapPool->maps()->orderBy('bit_idx')->get() as $i => $qmMap)
+        {
+            DB::table('qm_maps')->where('id', $qmMap->id)->update(['map_tier' => [1, 1, 3, 3][$i]]);
+        }
+    }
+
+    public function test_map_tier_and_restricted_alerts_are_both_sent_on_queue_join(): void
+    {
+        $this->lockMapTiers();
+        $player = $this->join('rookie', true);
+
+        $warning = $this->request($player)->json('warning');
+
+        $this->assertStringContainsString("until you've played 25 games", $warning);
+        $this->assertStringContainsString(self::ALERT, $warning);
+        $this->assertNull($this->request($player)->json('warning'));
+    }
+
+    public function test_in_range_match_uses_a_tier_one_map_when_map_tiers_are_locked(): void
+    {
+        $this->lockMapTiers();
+
+        $types = $this->pollTwice($this->makeGroup(1250, 1280, 1290));
+
+        $this->assertSame(['spawn', 'spawn', 'spawn', 'spawn'], $types);
+        $this->assertSame(1, (int) QmMatch::first()->map->map_tier);
+    }
+
+    public function test_in_range_group_is_not_matched_when_only_locked_map_tiers_are_left(): void
+    {
+        $this->lockMapTiers();
+
+        $this->pollTwice($this->makeGroup(1250, 1280, 1290), [-2, -2, 1, 1]);
+
+        $this->assertSame(4, QmQueueEntry::count());
+        $this->assertSame(0, QmMatch::count());
+    }
+
+    public function test_out_of_range_group_is_not_matched_when_map_tiers_are_locked(): void
+    {
+        $this->lockMapTiers();
+
+        $this->pollTwice($this->makeGroup(1500, 1500, 1500));
+
+        $this->assertSame(4, QmQueueEntry::count());
+        $this->assertSame(0, QmMatch::count());
     }
 }

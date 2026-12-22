@@ -247,6 +247,36 @@ class LadderSetupRulesTest extends TestCase
         $rule = QmLadderRules::where('ladder_id', $this->ladder->id)->first();
         $this->assertNotNull($rule);
         $this->assertEquals(QmLadderRules::newDefault($this->ladder->id)->wol_k, $rule->wol_k);
+        $this->assertSame(0, (int) $rule->team_map_unlock_games);
+        $this->assertSame(0, QmLadderRules::newDefault($this->ladder->id)->team_map_unlock_games);
+    }
+
+    public function test_team_map_unlock_games_saved(): void
+    {
+        $rule = $this->makeRule();
+        $this->postRules(['id' => $rule->id, 'team_map_unlock_games' => 25])->assertSessionHas('success');
+        $this->assertSame(25, (int) $rule->fresh()->team_map_unlock_games);
+    }
+
+    public function test_negative_team_map_unlock_games_stored_as_zero(): void
+    {
+        $rule = $this->makeRule(['team_map_unlock_games' => 25]);
+        $this->postRules(['id' => $rule->id, 'team_map_unlock_games' => -5])->assertSessionHas('success');
+        $this->assertSame(0, (int) $rule->fresh()->team_map_unlock_games);
+    }
+
+    public function test_empty_team_map_unlock_games_stored_as_zero(): void
+    {
+        $rule = $this->makeRule(['team_map_unlock_games' => 25]);
+        $this->postRules(['id' => $rule->id, 'team_map_unlock_games' => ''])->assertSessionHas('success');
+        $this->assertSame(0, (int) $rule->fresh()->team_map_unlock_games);
+    }
+
+    public function test_team_map_unlock_games_untouched_when_absent(): void
+    {
+        $rule = $this->makeRule(['team_map_unlock_games' => 25]);
+        $this->postRules(['id' => $rule->id, 'wol_k' => 40])->assertSessionHas('success');
+        $this->assertSame(25, (int) $rule->fresh()->team_map_unlock_games);
     }
 
     // FR-028, FR-021
