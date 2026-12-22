@@ -26,7 +26,7 @@ class AdminEditUser2v2AccessTest extends TestCase
 
         $this->actingAs($admin)->get("/admin/users/edit/{$target->id}")->assertOk()
             ->assertSee('id="allow_2v2_ladders"', false)
-            ->assertSee('Allowed to play 2v2 ladders')
+            ->assertSee('Unrestricted 2v2 matchmaking')
             ->assertSee('practice in unranked 2v2 first')
             ->assertSee('not a ban');
     }

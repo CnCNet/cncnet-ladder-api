@@ -38,7 +38,7 @@
                     <label for="qm_restricted_elo_range" class="form-label">Restricted player ELO range</label>
                     <input id="qm_restricted_elo_range" type="number" min="0" step="1" name="restricted_elo_range" class="form-control" value="{{ $rule->restricted_elo_range }}" />
                     <div class="form-text">
-                        2v2 ladders only. Users who are not "Allowed to play 2v2 ladders" can queue here, but only match players within this many ELO points.
+                        2v2 ladders only. Users with "Unrestricted 2v2 matchmaking" unticked can queue here, but only match players within this many ELO points.
                         It never widens with wait time. 0 keeps them locked out.
                     </div>
                 </div>
