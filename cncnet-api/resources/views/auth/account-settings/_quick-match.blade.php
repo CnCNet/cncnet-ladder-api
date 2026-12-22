@@ -85,6 +85,26 @@
                 </p>
             </div>
         </div>
+
+        <div class="col-12 col-lg-6">
+            <div class="player-box player-card h-100">
+                <h5 class="account-settings-card-title">Team Ladder Map Pool</h5>
+                <label for="settings_team_max_map_tier" class="form-label">Maps for 2v2 ladders</label>
+                <select id="settings_team_max_map_tier" name="team_max_map_tier" class="form-select">
+                    @foreach (\App\Models\UserSettings::TEAM_MAP_TIER_OPTIONS as $value => $label)
+                        <option value="{{ $value }}" @selected((string) $userSettings->team_max_map_tier === (string) $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+                <p class="form-text mt-2 mb-0">
+                    New players only get tier 1 maps on 2v2 ladders until they have played enough games there. After that all maps unlock,
+                    and this setting lets you stay on fewer maps. It has no effect until then. The most restricted player in a match decides the maps.
+                    @if (!empty($teamMapUnlockLadders) && $teamMapUnlockLadders->isNotEmpty())
+                        Games needed:
+                        @foreach ($teamMapUnlockLadders as $l){{ $l->name }}: {{ $l->qmLadderRules->team_map_unlock_games }}@if (!$loop->last), @endif @endforeach.
+                    @endif
+                </p>
+            </div>
+        </div>
     </div>
 
     <div class="mt-4">

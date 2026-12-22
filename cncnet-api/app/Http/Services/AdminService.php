@@ -13,7 +13,7 @@ class AdminService
 
     /**
      * QM rule columns the ladder setup forms may write directly.
-     * use_elo_map_picker and allowed_sides are handled separately;
+     * use_elo_map_picker, team_map_unlock_games and allowed_sides are handled separately;
      * use_ranked_map_picker is deprecated and never written.
      */
     private const QM_RULE_FIELDS = [
@@ -79,6 +79,12 @@ class AdminService
         if ($request->has('use_elo_map_picker'))
         {
             $ladderRule->use_elo_map_picker = $request->boolean('use_elo_map_picker');
+        }
+
+        // Stored separately: an empty field would become NULL, which the NOT NULL column rejects.
+        if ($request->has('team_map_unlock_games'))
+        {
+            $ladderRule->team_map_unlock_games = max(0, (int) $request->input('team_map_unlock_games'));
         }
 
         // Unchecked checkboxes are not submitted, so the marker says the list was on the form.

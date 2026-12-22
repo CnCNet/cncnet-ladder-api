@@ -167,6 +167,15 @@ class LadderSetupPageTest extends TestCase
         $this->assertStringNotContainsString('id="deleteQmRulesBtn"', $html);
     }
 
+    public function test_maps_pane_shows_team_map_unlock_games_value(): void
+    {
+        $this->makeRule()->update(['team_map_unlock_games' => 25]);
+
+        $html = $this->actingAs($this->ladderAdmin())->get($this->url)->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('/name="team_map_unlock_games"[^>]*value="25"/s', $this->pane($html, 'maps'));
+    }
+
     // FR-013, FR-017, FR-018, FR-021, FR-022, FR-027
     public function test_page_with_qm_rules_has_one_form_per_section(): void
     {
@@ -176,7 +185,7 @@ class LadderSetupPageTest extends TestCase
 
         $sections = [
             'factions' => ['allowed_sides_present', 'all_sides'],
-            'maps' => ['map_vetoes', 'reduce_map_repeats', 'use_elo_map_picker', 'show_map_preview'],
+            'maps' => ['map_vetoes', 'reduce_map_repeats', 'use_elo_map_picker', 'show_map_preview', 'team_map_unlock_games'],
             'matchmaking' => ['player_count', 'match_ai_after_seconds', 'max_difference', 'rating_per_second', 'max_points_difference', 'points_per_second', 'point_filter_rank_threshold', 'tier2_rating', 'max_active_players'],
             'scoring' => ['wol_k', 'upset_k', 'upset_k_loser_multiplier', 'fixed_points', 'no_negative_points'],
             'game-client' => ['bail_time', 'bail_fps', 'replays', 'ladder_rules_message', 'ladder_discord'],

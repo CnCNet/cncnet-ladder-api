@@ -58,6 +58,16 @@
                         <label class="form-check-label" for="qm_use_elo_map_picker">Use Elo Based Map Picker</label>
                     </div>
 
+                    <div class="mb-3">
+                        <label for="qm_team_map_unlock_games" class="form-label">Team ladder: games to unlock all map tiers</label>
+                        <input id="qm_team_map_unlock_games" type="number" min="0" name="team_map_unlock_games" class="form-control"
+                            value="{{ $rule->team_map_unlock_games }}" />
+                        <p class="form-text mb-0">
+                            Team (2v2) ladders only. Players with fewer lifetime games on this ladder only get tier 1 maps; after that they get all maps
+                            unless they choose fewer in their account settings. 0 turns this off.
+                        </p>
+                    </div>
+
                     <button type="submit" class="btn btn-primary">Save map rules</button>
                 </form>
             </div>

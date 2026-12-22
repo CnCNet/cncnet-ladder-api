@@ -31,6 +31,58 @@ class AccountSettingsUpdateTest extends TestCase
             ->post(self::URL, $data);
     }
 
+    public function test_team_map_preference_saved(): void
+    {
+        $user = $this->makeUser('TeamSave');
+        $this->makeSettings($user);
+
+        $this->save($user, ['team_max_map_tier' => '1'], 'quick-match')->assertSessionHas('success');
+
+        $this->assertSame(1, (int) $this->settingsOf($user)->team_max_map_tier);
+    }
+
+    public function test_empty_team_map_preference_stores_all_maps(): void
+    {
+        $user = $this->makeUser('TeamEmpty');
+        $this->makeSettings($user, ['team_max_map_tier' => 1]);
+
+        $this->save($user, ['team_max_map_tier' => ''], 'quick-match')->assertSessionHas('success');
+
+        $this->assertNull($this->settingsOf($user)->team_max_map_tier);
+    }
+
+    public function test_invalid_team_map_preference_rejected_and_nothing_saved(): void
+    {
+        $user = $this->makeUser('TeamBad');
+        $this->makeSettings($user, ['team_max_map_tier' => 2, 'match_ai' => true]);
+
+        $this->save($user, ['team_max_map_tier' => '3', 'match_ai' => '0'], 'quick-match')
+            ->assertSessionHasErrors('team_max_map_tier');
+
+        $settings = $this->settingsOf($user);
+        $this->assertSame(2, (int) $settings->team_max_map_tier);
+        $this->assertTrue((bool) $settings->match_ai);
+    }
+
+    public function test_team_map_preference_untouched_when_absent(): void
+    {
+        $user = $this->makeUser('TeamAbsent');
+        $this->makeSettings($user, ['team_max_map_tier' => 2]);
+
+        $this->save($user, ['skip_score_screen' => '1'], 'profile');
+
+        $this->assertSame(2, (int) $this->settingsOf($user)->team_max_map_tier);
+    }
+
+    public function test_team_map_preference_creates_settings_row_when_missing(): void
+    {
+        $user = $this->makeUser('TeamNoRowSave');
+
+        $this->save($user, ['team_max_map_tier' => '1'], 'quick-match');
+
+        $this->assertSame(1, (int) $this->settingsOf($user)->team_max_map_tier);
+    }
+
     // FR-020, FR-024
     public function test_only_present_fields_are_updated(): void
     {
