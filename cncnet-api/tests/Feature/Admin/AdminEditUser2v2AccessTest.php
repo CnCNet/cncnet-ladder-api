@@ -26,8 +26,20 @@ class AdminEditUser2v2AccessTest extends TestCase
 
         $this->actingAs($admin)->get("/admin/users/edit/{$target->id}")->assertOk()
             ->assertSee('id="allow_2v2_ladders"', false)
-            ->assertSee('Allowed to play 2v2 ladders')
+            ->assertSee('Unrestricted 2v2 matchmaking')
             ->assertSee('practice in unranked 2v2 first')
+            ->assertSee('not a ban');
+    }
+
+    public function test_edit_user_page_explains_restricted_elo_range(): void
+    {
+        $admin = $this->makeUser('adm', User::Admin);
+        $target = $this->makeUser('target');
+        $this->makeSettings($target);
+
+        $this->actingAs($admin)->get("/admin/users/edit/{$target->id}")->assertOk()
+            ->assertSee('restricted ELO range')
+            ->assertSee('locked out of 2v2 ladders where that range is 0')
             ->assertSee('not a ban');
     }
 

@@ -51,7 +51,8 @@ class UserSettings extends Model
     }
 
     /**
-     * Ranked 2v2 is locked when an admin has set allow_2v2_ladders to false.
+     * True when an admin has set allow_2v2_ladders to false. On each 2v2 ladder this means
+     * locked (restricted ELO range 0) or restricted to that range (above 0).
      * An unsaved instance (no row yet) has null and counts as allowed, matching the column default.
      */
     public function isRanked2v2Locked(): bool
