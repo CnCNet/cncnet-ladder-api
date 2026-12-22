@@ -44,6 +44,7 @@ class TeamMatchupRestrictedEloRangeTest extends TestCase
         $this->rules->max_points_difference = 400;
         $this->rules->points_per_second = 0.5;
         $this->rules->restricted_elo_range = 200;
+        $this->rules->restricted_assumed_elo = 1100;
         $this->ladder->setRelation('qmLadderRules', $this->rules);
     }
 
@@ -52,7 +53,7 @@ class TeamMatchupRestrictedEloRangeTest extends TestCase
         return (new ReflectionClass(TeamMatchupHandler::class))->newInstanceWithoutConstructor();
     }
 
-    private function rate(User $user, int $rating, ?int $ladderId = null): void
+    private function rate(User $user, int $rating, ?int $ladderId = null, int $ratedGames = 10): void
     {
         DB::table('user_ratings')->insert([
             'user_id' => $user->id,
@@ -61,7 +62,7 @@ class TeamMatchupRestrictedEloRangeTest extends TestCase
             'deviation' => 350,
             'elo_rank' => 0,
             'alltime_rank' => 0,
-            'rated_games' => 10,
+            'rated_games' => $ratedGames,
             'active' => true,
         ]);
     }
@@ -143,6 +144,44 @@ class TeamMatchupRestrictedEloRangeTest extends TestCase
         $above = $this->entry(1301);
 
         $this->assertSame([$at->id], $this->filter($r, [$at, $above]));
+    }
+
+    private function flaggedWithGames(int $rating, int $ratedGames): QmQueueEntry
+    {
+        $user = $this->makeUser('few' . $this->nextId);
+        $this->rate($user, $rating, null, $ratedGames);
+
+        return $this->entry(null, true, user: $user);
+    }
+
+    public function test_unrated_restricted_player_counts_as_the_assumed_elo(): void
+    {
+        $at = $this->entry(1300);
+        $above = $this->entry(1301);
+
+        $this->assertSame([$at->id], $this->filter($this->entry(null, true), [$at, $above]));
+    }
+
+    public function test_high_rating_from_few_games_is_capped_until_enough_games(): void
+    {
+        $low = $this->entry(1250);
+        $high = $this->entry(1640);
+
+        $this->assertSame([$low->id], $this->filter($this->flaggedWithGames(1640, 9), [$low, $high]));
+        $this->assertSame([$high->id], $this->filter($this->flaggedWithGames(1640, 10), [$low, $high]));
+    }
+
+    public function test_rating_below_the_assumed_elo_is_kept_with_few_games(): void
+    {
+        $at = $this->entry(1200);
+        $above = $this->entry(1201);
+
+        $this->assertSame([$at->id], $this->filter($this->flaggedWithGames(1000, 3), [$at, $above]));
+    }
+
+    public function test_unrated_unflagged_player_still_counts_as_the_default(): void
+    {
+        $this->assertCount(1, $this->filter($this->entry(1400, true), [$this->entry(null)]));
     }
 
     public function test_two_restricted_players_outside_range_are_rejected(): void
@@ -232,14 +271,14 @@ class TeamMatchupRestrictedEloRangeTest extends TestCase
         $this->assertSame([$near->id], $this->filter($r, [$low, $near]));
     }
 
-    public function test_player_unrated_on_this_ladder_counts_as_1200(): void
+    public function test_rating_on_another_ladder_is_not_used(): void
     {
         $user = $this->makeUser('unrated');
         $this->rate($user, 1800, Ladder::factory()->create()->id);
 
         $r = $this->entry(null, true, 0, 0, false, $user);
-        $at = $this->entry(1400);
-        $above = $this->entry(1401);
+        $at = $this->entry(1300);
+        $above = $this->entry(1301);
 
         $this->assertSame([$at->id], $this->filter($r, [$at, $above]));
     }

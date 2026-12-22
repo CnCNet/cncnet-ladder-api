@@ -22,7 +22,7 @@ class AdminService
         'wol_k', 'upset_k', 'upset_k_loser_multiplier', 'fixed_points', 'no_negative_points',
         'bail_time', 'bail_fps', 'tier2_rating', 'all_sides', 'reduce_map_repeats',
         'point_filter_rank_threshold', 'ladder_rules_message', 'ladder_discord',
-        'match_ai_after_seconds', 'max_active_players', 'restricted_elo_range',
+        'match_ai_after_seconds', 'max_active_players', 'restricted_elo_range', 'restricted_assumed_elo',
     ];
 
     public function __construct()
@@ -66,7 +66,10 @@ class AdminService
         }
 
         // Checked before any field is written, so a bad value saves nothing.
-        $request->validate(['restricted_elo_range' => ['sometimes', 'required', 'integer', 'min:0']]);
+        $request->validate([
+            'restricted_elo_range' => ['sometimes', 'required', 'integer', 'min:0', 'max:10000'],
+            'restricted_assumed_elo' => ['sometimes', 'required', 'integer', 'min:0', 'max:10000'],
+        ]);
 
         // Partial update: only fields present in the request are written, so each
         // ladder setup tab can save its own subset without wiping the others.

@@ -29,5 +29,6 @@ class RestrictedEloRangeApiShapeTest extends TestCase
 
         $this->assertStringContainsString('max_points_difference', $response->getContent());
         $this->assertStringNotContainsString('restricted_elo_range', $response->getContent());
+        $this->assertStringNotContainsString('restricted_assumed_elo', $response->getContent());
     }
 }

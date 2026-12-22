@@ -18,6 +18,7 @@ use App\Models\QmMatchPlayer;
 use App\Models\QmQueueEntry;
 use Exception;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class QuickMatchService
@@ -304,11 +305,18 @@ class QuickMatchService
 
     /**
      * Message for a restricted player joining a 2v2 queue, or null if none applies.
+     * Returned at most once every 30 days per primary account and ladder.
      * Observers don't play in the match, so the range does not apply to them.
      */
     public function restrictedRangeAlert(Ladder $ladder, Player $player, QmMatchPlayer $qmPlayer): ?string
     {
         if ($qmPlayer->isObserver() || !$ladder->isRanked2v2RestrictedFor($player->user))
+        {
+            return null;
+        }
+
+        $key = "restricted-2v2-alert:{$ladder->id}:{$player->user->primaryId()}";
+        if (!Cache::add($key, true, now()->addDays(30)))
         {
             return null;
         }
