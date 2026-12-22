@@ -20,15 +20,16 @@ class RestrictedEloRangeApiShapeTest extends TestCase
         $this->assertSame(0, QmLadderRules::newDefault($ladder->id)->restricted_elo_range);
     }
 
-    public function test_ladder_api_does_not_expose_the_range(): void
+    public function test_ladder_api_does_not_expose_admin_only_rules(): void
     {
         $ladder = Ladder::factory()->create();
-        QmLadderRules::factory()->create(['ladder_id' => $ladder->id, 'restricted_elo_range' => 200]);
+        QmLadderRules::factory()->create(['ladder_id' => $ladder->id, 'restricted_elo_range' => 200, 'team_map_unlock_games' => 25]);
 
         $response = $this->get('/api/v1/ladder')->assertOk();
 
         $this->assertStringContainsString('max_points_difference', $response->getContent());
         $this->assertStringNotContainsString('restricted_elo_range', $response->getContent());
         $this->assertStringNotContainsString('restricted_assumed_elo', $response->getContent());
+        $this->assertStringNotContainsString('team_map_unlock_games', $response->getContent());
     }
 }

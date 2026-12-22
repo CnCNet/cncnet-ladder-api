@@ -85,7 +85,8 @@ class TeamMapTierUnlockService
     }
 
     /**
-     * Lifetime valid games on $ladder per user id, counted for each user's primary account only.
+     * Lifetime valid games on $ladder per user id, summed over the user's whole account group (primary
+     * account and its duplicates), so a veteran who plays on a duplicate is not treated as new.
      * One query for any number of users.
      *
      * @param Collection<User> $users
@@ -100,17 +101,20 @@ class TeamMapTierUnlockService
 
         $primaryOf = $users->mapWithKeys(fn (User $u) => [$u->id => (int) $u->primaryId()]);
 
+        $primaryIds = $primaryOf->values()->unique()->all();
+
         $counts = DB::table('player_game_reports')
             ->join('players', 'players.id', '=', 'player_game_reports.player_id')
+            ->join('users', 'users.id', '=', 'players.user_id')
             ->join('game_reports', 'game_reports.id', '=', 'player_game_reports.game_report_id')
             ->where('players.ladder_id', '=', $ladder->id)
-            ->whereIn('players.user_id', $primaryOf->values()->unique()->all())
+            ->where(fn ($q) => $q->whereIn('users.id', $primaryIds)->orWhereIn('users.primary_user_id', $primaryIds))
             ->where('player_game_reports.spectator', '=', 0)
             ->where('game_reports.valid', '=', 1)
             ->where('game_reports.best_report', '=', 1)
-            ->groupBy('players.user_id')
-            ->select('players.user_id', DB::raw('COUNT(*) as games'))
-            ->pluck('games', 'user_id');
+            ->groupBy('primary_id')
+            ->select(DB::raw('COALESCE(users.primary_user_id, users.id) as primary_id'), DB::raw('COUNT(*) as games'))
+            ->pluck('games', 'primary_id');
 
         $result = [];
         foreach ($primaryOf as $userId => $primaryId)

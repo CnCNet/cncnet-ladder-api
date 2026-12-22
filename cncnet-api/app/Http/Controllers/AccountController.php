@@ -317,7 +317,8 @@ class AccountController extends Controller
         $deletionScheduledFor = app(AccountDeletionService::class)->pendingUntil($user);
 
         $tierService = app(\App\Http\Services\TeamMapTierUnlockService::class);
-        $teamMapUnlockProgress = \App\Models\Ladder::whereHas('qmLadderRules', fn ($q) => $q->where('team_map_unlock_games', '>', 0))
+        $teamMapUnlockProgress = Ladder::where('private', false)
+            ->whereHas('qmLadderRules', fn ($q) => $q->where('team_map_unlock_games', '>', 0))
             ->with('qmLadderRules')->orderBy('name')->get()
             ->map(fn ($ladder) => (object) [
                 'name' => $ladder->name,

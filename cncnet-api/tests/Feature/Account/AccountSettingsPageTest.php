@@ -94,6 +94,19 @@ class AccountSettingsPageTest extends TestCase
         $this->assertStringContainsString('Red Alert 2 2v2: 0 / 25 games, Tier 1 maps only for now', $html);
     }
 
+    public function test_team_map_pool_does_not_list_private_ladders(): void
+    {
+        $this->ladderWithUnlock('Red Alert 2 2v2', 25);
+        $this->ladderWithUnlock('Secret 2v2', 25)->forceFill(['private' => true])->save();
+        $user = $this->makeUser('TeamPrivate', User::User);
+        $this->makeSettings($user);
+
+        $html = $this->actingAs($user)->get(self::URL . '?tab=quick-match')->assertOk()->getContent();
+
+        $this->assertStringContainsString('Red Alert 2 2v2: 0 / 25 games', $html);
+        $this->assertStringNotContainsString('Secret 2v2', $html);
+    }
+
     public function test_team_map_pool_shows_progress_while_locked(): void
     {
         $ladder = $this->ladderWithUnlock('Red Alert 2 2v2', 25);

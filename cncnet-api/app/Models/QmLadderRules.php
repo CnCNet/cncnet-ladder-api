@@ -41,7 +41,7 @@ class QmLadderRules extends Model
     ];
 
     // Ladder API responses serialise the loaded rules; these columns are for admins and matchmaking only.
-    protected $hidden = ['restricted_elo_range', 'restricted_assumed_elo'];
+    protected $hidden = ['restricted_elo_range', 'restricted_assumed_elo', 'team_map_unlock_games'];
 
     /** Rated games a restricted player needs before their own ELO is trusted when it is above the assumed one. */
     public const RESTRICTED_MIN_RATED_GAMES = 10;

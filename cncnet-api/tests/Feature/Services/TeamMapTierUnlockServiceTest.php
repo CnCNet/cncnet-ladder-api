@@ -178,7 +178,7 @@ class TeamMapTierUnlockServiceTest extends TestCase
         $this->assertSame(20, $counts[$p->user_id]);
     }
 
-    public function test_duplicate_account_games_are_not_counted(): void
+    public function test_games_of_the_whole_account_group_are_counted(): void
     {
         $main = $this->player('main', 20);
         $dupUser = $this->makeUser('alt');
@@ -188,8 +188,28 @@ class TeamMapTierUnlockServiceTest extends TestCase
 
         $counts = $this->service->countLifetimeGames($this->ladder, collect([$dupUser->fresh(), $main->user->fresh()]));
 
-        $this->assertSame(20, $counts[$dupUser->id]);
-        $this->assertSame(20, $counts[$main->user_id]);
+        $this->assertSame(26, $counts[$dupUser->id]);
+        $this->assertSame(26, $counts[$main->user_id]);
+    }
+
+    public function test_player_with_games_only_on_a_duplicate_account_is_unlocked(): void
+    {
+        $main = $this->player('main');
+        // Primary accounts can also point at themselves.
+        User::where('id', $main->user_id)->update(['primary_user_id' => $main->user_id]);
+        $dupUser = $this->makeUser('alt');
+        $dupUser->primary_user_id = $main->user_id;
+        $dupUser->save();
+        $alt = $this->player('alt', 25, [], $dupUser);
+        $stranger = $this->player('stranger', 3);
+
+        $counts = $this->service->countLifetimeGames($this->ladder, collect([$stranger->user]));
+        $this->assertSame(3, $counts[$stranger->user_id]);
+
+        $others = [$this->player('o1', 40), $this->player('o2', 40), $this->player('o3', 40)];
+        $result = $this->service->filterAllowedMaps($this->ladder, $this->entries($alt, ...$others), $this->maps([1, 2, 3]));
+
+        $this->assertSame([1, 2, 3], $this->tiersOf($result));
     }
 
     public function test_all_nicknames_of_the_user_on_the_ladder_count(): void
