@@ -35,8 +35,12 @@ class QmLadderRules extends Model
         'allowed_sides', 'bail_time', 'bail_fps', 'tier2_rating', 'rating_per_second',
         'max_points_difference', 'points_per_second', 'use_elo_points', 'wol_k',
         'upset_k', 'upset_k_loser_multiplier', 'fixed_points', 'no_negative_points',
-        'show_map_preview', 'reduce_map_repeats', 'use_ranked_map_picker', 'replays'
+        'show_map_preview', 'reduce_map_repeats', 'use_ranked_map_picker', 'replays',
+        'restricted_elo_range'
     ];
+
+    // Ladder API responses serialise the loaded rules; this column is for admins and matchmaking only.
+    protected $hidden = ['restricted_elo_range'];
 
     public static function newDefault($ladderId)
     {
@@ -54,6 +58,7 @@ class QmLadderRules extends Model
         $rules->rating_per_second = 0.75;
         $rules->max_points_difference = 400;
         $rules->points_per_second = 0.5;
+        $rules->restricted_elo_range = 0;
         $rules->use_elo_points    = true;
         $rules->wol_k             = 64;
         $rules->upset_k           = 20;

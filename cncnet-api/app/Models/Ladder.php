@@ -75,6 +75,31 @@ class Ladder extends Model
         return $this->allowedToDownloadReplays($user);
     }
 
+    /**
+     * ELO range for flagged players on this 2v2 ladder.
+     * 0 means they are locked out, or that this is not a 2v2 ladder.
+     */
+    public function restrictedEloRange(): int
+    {
+        if ($this->ladder_type !== self::TWO_VS_TWO)
+            return 0;
+
+        return max(0, (int) $this->qmLadderRules?->restricted_elo_range);
+    }
+
+    public function isRanked2v2LockedFor(User $user): bool
+    {
+        return $this->ladder_type === self::TWO_VS_TWO
+            && ($user->userSettings?->isRanked2v2Locked() ?? false)
+            && $this->restrictedEloRange() === 0;
+    }
+
+    public function isRanked2v2RestrictedFor(User $user): bool
+    {
+        return ($user->userSettings?->isRanked2v2Locked() ?? false)
+            && $this->restrictedEloRange() > 0;
+    }
+
     public function currentHistory() : ?LadderHistory
     {
         $start = now()->startOfMonth()->toDateTimeString();
