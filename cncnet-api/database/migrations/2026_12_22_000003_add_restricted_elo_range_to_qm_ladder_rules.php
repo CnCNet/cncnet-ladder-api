@@ -11,6 +11,7 @@ return new class extends Migration
         Schema::table('qm_ladder_rules', function (Blueprint $table)
         {
             $table->unsignedInteger('restricted_elo_range')->default(0)->after('points_per_second');
+            $table->unsignedInteger('restricted_assumed_elo')->default(1100)->after('restricted_elo_range');
         });
     }
 
@@ -18,7 +19,7 @@ return new class extends Migration
     {
         Schema::table('qm_ladder_rules', function (Blueprint $table)
         {
-            $table->dropColumn('restricted_elo_range');
+            $table->dropColumn(['restricted_elo_range', 'restricted_assumed_elo']);
         });
     }
 };

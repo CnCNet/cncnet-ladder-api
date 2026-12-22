@@ -142,7 +142,8 @@ class Ladder extends Model
         // The ranges are read separately: loading qmLadderRules on the returned models
         // would add the rules to the API response.
         $flagged = $user->userSettings?->isRanked2v2Locked() ?? false;
-        $ranges = $flagged ? QmLadderRules::pluck('restricted_elo_range', 'ladder_id') : collect();
+        // Whole rows on purpose: naming the column would fail between a deploy and its migration.
+        $ranges = $flagged ? QmLadderRules::all()->pluck('restricted_elo_range', 'ladder_id') : collect();
 
         foreach ($ladders as $ladder)
         {

@@ -370,6 +370,10 @@ class TeamMatchupHandler extends BaseMatchupHandler
         return $entry->qmPlayer?->player?->user?->userSettings?->isRanked2v2Locked() ?? false;
     }
 
+    /**
+     * ELO used by the restricted range check. A restricted player with few rated games counts as at most
+     * the ladder's assumed ELO: they would otherwise start at the default, or far above it after a lucky win.
+     */
     private function ladderRating(QmQueueEntry $entry, Ladder $ladder): int
     {
         $user = $entry->qmPlayer?->player?->user;
@@ -378,7 +382,20 @@ class TeamMatchupHandler extends BaseMatchupHandler
             return UserRating::$DEFAULT_RATING;
         }
 
-        return $this->ladderRatings[$user->id] ??= (int) $user->getEffectiveUserRatingForLadder($ladder->id)->rating;
+        if (!isset($this->ladderRatings[$user->id]))
+        {
+            $userRating = $user->getEffectiveUserRatingForLadder($ladder->id);
+            $rating = (int) $userRating->rating;
+
+            if ($this->isFlagged($entry) && $userRating->rated_games < QmLadderRules::RESTRICTED_MIN_RATED_GAMES)
+            {
+                $rating = min($rating, (int) $ladder->qmLadderRules->restricted_assumed_elo);
+            }
+
+            $this->ladderRatings[$user->id] = $rating;
+        }
+
+        return $this->ladderRatings[$user->id];
     }
 
     /**

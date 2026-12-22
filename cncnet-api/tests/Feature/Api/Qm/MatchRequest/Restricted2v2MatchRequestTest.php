@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\UserSettings;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Api\Auth\JwtAuthHelper;
 use Tests\TestCase;
@@ -38,6 +39,7 @@ class Restricted2v2MatchRequestTest extends TestCase
 
         $this->date = Carbon::create(2024, 4, 20, 10, 10, 0);
         Carbon::setTestNow($this->date);
+        config(['cache.default' => 'array']);
 
         $this->ladder = $this->makeLadder(4, true);
         $this->ladder->ladder_type = Ladder::TWO_VS_TWO;
@@ -101,14 +103,21 @@ class Restricted2v2MatchRequestTest extends TestCase
         $this->assertNull($second->json('warning'));
     }
 
-    public function test_alert_is_sent_again_after_quitting_and_rejoining(): void
+    public function test_alert_is_not_repeated_on_rejoin_until_30_days_have_passed(): void
     {
         $player = $this->join('rookie', true);
 
         $this->request($player);
         $this->request($player, 'quit')->assertJson(['type' => 'quit']);
 
-        $this->assertStringContainsString(self::ALERT, $this->request($player)->json('warning'));
+        $this->assertNull($this->request($player)->json('warning'));
+        $this->request($player, 'quit')->assertJson(['type' => 'quit']);
+
+        // Same month, so only the alert's cache entry has expired.
+        $key = "restricted-2v2-alert:{$this->ladder->id}:{$player->user_id}";
+        $this->assertTrue(Cache::has($key));
+        Carbon::setTestNow($this->date->clone()->addDays(30)->addSecond());
+        $this->assertFalse(Cache::has($key));
     }
 
     public function test_alert_is_added_after_existing_player_alert(): void
