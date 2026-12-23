@@ -6,6 +6,7 @@ use App\Http\Services\TeamMapTierUnlockService;
 use App\Models\Game;
 use App\Models\Ladder;
 use App\Models\QmQueueEntry;
+use App\Models\QmQueueSession;
 use App\Models\QmLadderRules;
 use App\Models\UserRating;
 use Illuminate\Support\Collection;
@@ -15,6 +16,14 @@ class TeamMatchupHandler extends BaseMatchupHandler
 {
     /** Ladder ELO by user id. A handler lives for one matchmaking run. */
     private array $ladderRatings = [];
+
+    /** Why the last point range search came up empty. */
+    private string $rangeRejection = QmQueueSession::REASON_POINTS_GAP;
+
+    /** Opponents within points range that the restricted ELO range turned down. */
+    private int $restrictedRejections = 0;
+
+    private bool $groupRejectedByRange = false;
 
     public function matchup(): void
     {
@@ -69,6 +78,7 @@ class TeamMatchupHandler extends BaseMatchupHandler
         // Find opponents in same tier with current player.
         $beforeTierFilter = $opponents->count();
         $matchableOpponents = $this->quickMatchService->getEntriesInSameTier($ladder, $this->qmQueueEntry, $opponents);
+        $sameTierOpponents = $matchableOpponents;
         $afterTierFilter = $matchableOpponents->count();
 
         if ($afterTierFilter < $beforeTierFilter) {
@@ -112,6 +122,12 @@ class TeamMatchupHandler extends BaseMatchupHandler
         {
             Log::info("  MATCH FAILED: Not enough players ({$matchableOpponentsCount}/{$numberOfOpponentsNeeded} needed)");
             Log::info("=== TeamMatchup END for {$playerInQueue} - NO MATCH ===\n");
+            $this->noMatch(match (true)
+            {
+                $this->countPlayers($opponents) < $numberOfOpponentsNeeded => QmQueueSession::REASON_TOO_FEW_PLAYERS,
+                $this->countPlayers($sameTierOpponents) < $numberOfOpponentsNeeded => QmQueueSession::REASON_LEAGUE_TIER,
+                default => $this->rangeRejection,
+            });
             return;
         }
 
@@ -153,6 +169,7 @@ class TeamMatchupHandler extends BaseMatchupHandler
         {
             Log::info("  MATCH FAILED: No common maps available between all players");
             Log::info("=== TeamMatchup END for {$playerInQueue} - NO MATCH ===\n");
+            $this->noMatch(QmQueueSession::REASON_NO_COMMON_MAP);
             return;
         }
 
@@ -163,6 +180,7 @@ class TeamMatchupHandler extends BaseMatchupHandler
         {
             Log::info("  MATCH FAILED: No common maps left within the allowed map tiers");
             Log::info("=== TeamMatchup END for {$playerInQueue} - NO MATCH ===\n");
+            $this->noMatch(QmQueueSession::REASON_MAP_TIER_LIMIT);
             return;
         }
 
@@ -272,6 +290,9 @@ class TeamMatchupHandler extends BaseMatchupHandler
         $playerWaitTime = $currentQmQueueEntry->secondsinQueue();
         $waitBonus = $playerWaitTime * $rules->points_per_second;
 
+        $this->rangeRejection = QmQueueSession::REASON_POINTS_GAP;
+        $this->groupRejectedByRange = false;
+
         Log::debug("  --- 2v2 Point Range Search for {$playerName} ({$playerPoints} pts, +{$waitBonus} wait bonus) ---");
 
         // Filter opponents to those that pass point range check with the current player
@@ -292,6 +313,11 @@ class TeamMatchupHandler extends BaseMatchupHandler
 
         if ($potentialOpponents->count() < 3)
         {
+            if ($potentialCount + $this->restrictedRejections >= 3)
+            {
+                $this->rangeRejection = QmQueueSession::REASON_RESTRICTED_RANGE;
+            }
+
             Log::debug("     Not enough opponents for 2v2: {$potentialCount}/3 needed");
             return collect();
         }
@@ -325,6 +351,11 @@ class TeamMatchupHandler extends BaseMatchupHandler
                 Log::debug("     Match: {$comboNames}");
                 return $matchPlayers;
             }
+        }
+
+        if ($this->groupRejectedByRange)
+        {
+            $this->rangeRejection = QmQueueSession::REASON_RESTRICTED_RANGE;
         }
 
         Log::debug("     No valid 2v2 match found after trying {$combinationsTried} combination(s)");
@@ -448,6 +479,7 @@ class TeamMatchupHandler extends BaseMatchupHandler
 
         $matchable = collect();
         $filtered = collect();
+        $this->restrictedRejections = 0;
 
         foreach ($opponents as $opponent)
         {
@@ -477,6 +509,7 @@ class TeamMatchupHandler extends BaseMatchupHandler
                 if ($gap !== null)
                 {
                     $this->logRestrictedRangeRejection($current, $opponent, $gap, $ladder);
+                    $this->restrictedRejections++;
                     continue;
                 }
 
@@ -544,6 +577,7 @@ class TeamMatchupHandler extends BaseMatchupHandler
                 if ($pass && ($gap = $this->restrictedRangeViolation($p1, $p2, $ladder)) !== null)
                 {
                     $this->logRestrictedRangeRejection($p1, $p2, $gap, $ladder);
+                    $this->groupRejectedByRange = true;
                     $pass = false;
                 }
 

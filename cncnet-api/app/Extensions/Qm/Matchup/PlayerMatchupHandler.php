@@ -3,6 +3,7 @@
 namespace App\Extensions\Qm\Matchup;
 
 use App\Models\QmQueueEntry;
+use App\Models\QmQueueSession;
 use Illuminate\Support\Facades\Log;
 
 class PlayerMatchupHandler extends BaseMatchupHandler
@@ -40,10 +41,10 @@ class PlayerMatchupHandler extends BaseMatchupHandler
         $opponents = $this->quickMatchService->fetchQmQueueEntry($this->history, $this->qmQueueEntry);
 
         // Find opponents in same tier with current player.
-        $matchableOpponents = $this->quickMatchService->getEntriesInSameTier($ladder, $this->qmQueueEntry, $opponents);
+        $sameTierOpponents = $this->quickMatchService->getEntriesInSameTier($ladder, $this->qmQueueEntry, $opponents);
 
         // Find opponents that can be matched with current player.
-        $matchableOpponents = $this->quickMatchService->getMatchableOpponents($this->qmQueueEntry, $matchableOpponents)->shuffle();
+        $matchableOpponents = $this->quickMatchService->getMatchableOpponents($this->qmQueueEntry, $sameTierOpponents)->shuffle();
 
         $numberOfOpponentsNeeded = $ladderRules->player_count - 1;
 
@@ -51,6 +52,12 @@ class PlayerMatchupHandler extends BaseMatchupHandler
         if ($matchableOpponents->count() < $numberOfOpponentsNeeded)
         {
             Log::debug("FindOpponent ** Not enough players for match yet, ladder: $ladder->abbreviation, player: $playerName");
+            $this->noMatch(match (true)
+            {
+                $this->countPlayers($opponents) < $numberOfOpponentsNeeded => QmQueueSession::REASON_TOO_FEW_PLAYERS,
+                $this->countPlayers($sameTierOpponents) < $numberOfOpponentsNeeded => QmQueueSession::REASON_LEAGUE_TIER,
+                default => QmQueueSession::REASON_POINTS_GAP,
+            });
             return;
         }
 
@@ -74,6 +81,7 @@ class PlayerMatchupHandler extends BaseMatchupHandler
         if (count($commonQmMaps) < 1)
         {
             Log::info("FindOpponent ** No common maps available for ladder: $ladder->abbreviation, player: $playerName");
+            $this->noMatch(QmQueueSession::REASON_NO_COMMON_MAP);
             return;
         }
 
