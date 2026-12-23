@@ -158,6 +158,10 @@ Route::group(['prefix' => 'admin'], function ()
         Route::get('chat-flags', [\App\Http\Controllers\Admin\ChatFlagController::class, 'getFlags'])->name('admin.chat-flags');
         Route::post('chat-flags/{gameId}', [\App\Http\Controllers\Admin\ChatFlagController::class, 'reviewFlags'])->name('admin.chat-flags.review');
 
+        Route::get('queue-wait', [\App\Http\Controllers\Admin\QueueWaitController::class, 'index'])->name('admin.queue-wait');
+        Route::get('queue-wait/{ladderId}', [\App\Http\Controllers\Admin\QueueWaitController::class, 'show'])->whereNumber('ladderId')->name('admin.queue-wait.ladder');
+        Route::get('queue-wait/{ladderId}/waiting', [\App\Http\Controllers\Admin\QueueWaitController::class, 'waiting'])->whereNumber('ladderId')->name('admin.queue-wait.waiting');
+
         Route::group(['prefix' => 'news', 'middleware' => ['restrict:adminRequired', 'restrict:isNewsAdmin']], function ()
         {
 
