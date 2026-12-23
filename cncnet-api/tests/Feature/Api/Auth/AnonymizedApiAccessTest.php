@@ -58,7 +58,7 @@ class AnonymizedApiAccessTest extends TestCase
         app(AnonymizeUserAction::class)->execute($this->user);
 
         $this->jwtAuth($this->user)->postJson("/api/v1/qm/{$ladder->abbreviation}/{$name}", [
-            'version' => '1.83', 'type' => 'match me up', 'map_bitfield' => 234325324, 'side' => 1,
+            'version' => '1.83', 'type' => 'match me up', 'side' => 1,
         ])->assertStatus(401)->assertJson(['error' => 'account_deleted']);
 
         $this->assertSame(0, QmQueueEntry::count());

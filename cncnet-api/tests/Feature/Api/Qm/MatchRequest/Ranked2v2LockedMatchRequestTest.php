@@ -42,9 +42,7 @@ class Ranked2v2LockedMatchRequestTest extends TestCase
         return $this->jwtAuth($this->user->fresh())->post('/api/v1/qm/tl/' . $this->player->username, [
             'version' => '1.83',
             'type' => 'match me up',
-            'map_bitfield' => 234325324,
             'side' => 1,
-            'map_sides' => [1, 1, 1, 1],
         ]);
     }
 

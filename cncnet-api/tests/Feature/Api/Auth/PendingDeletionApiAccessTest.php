@@ -72,7 +72,7 @@ class PendingDeletionApiAccessTest extends TestCase
         $this->makePending();
 
         $response = $this->jwtAuth($this->user)->postJson("/api/v1/qm/{$ladder->abbreviation}/bobplayer", [
-            'version' => '1.83', 'type' => 'match me up', 'map_bitfield' => 234325324, 'side' => 1,
+            'version' => '1.83', 'type' => 'match me up', 'side' => 1,
         ]);
 
         $this->assertSame('fatal', $response->json('type'));

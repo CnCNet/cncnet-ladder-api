@@ -39,7 +39,6 @@ class ActiveNicknameLimitMatchRequestTest extends TestCase
         return $this->jwtAuth($this->user)->post('/api/v1/qm/tl/' . $name, [
             'version' => '1.83',
             'type' => $type,
-            'map_bitfield' => 234325324,
             'side' => 1,
         ]);
     }

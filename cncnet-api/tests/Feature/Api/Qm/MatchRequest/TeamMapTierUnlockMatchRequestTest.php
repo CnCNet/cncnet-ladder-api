@@ -65,14 +65,14 @@ class TeamMapTierUnlockMatchRequestTest extends TestCase
 
     private function request(Player $player, array $mapSides)
     {
+        $this->saveMapPicks($player, $mapSides);
+
         return $this->jwtAuth($player->user)->post(
             '/api/v1/qm/' . $this->ladder->abbreviation . '/' . $player->username,
             [
                 'version' => '1.83',
                 'type' => 'match me up',
-                'map_bitfield' => 0xffffffff,
                 'side' => 1,
-                'map_sides' => $mapSides,
             ]
         );
     }

@@ -63,12 +63,12 @@ class Restricted2v2MatchRequestTest extends TestCase
 
     private function request(Player $player, string $type = 'match me up', array $mapSides = [1, 1, 1, 1])
     {
+        $this->saveMapPicks($player, $mapSides);
+
         return $this->jwtAuth(User::find($player->user_id))->post('/api/v1/qm/tl/' . $player->username, [
             'version' => '1.83',
             'type' => $type,
-            'map_bitfield' => 234325324,
             'side' => 1,
-            'map_sides' => $mapSides,
         ]);
     }
 

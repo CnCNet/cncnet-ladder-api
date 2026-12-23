@@ -39,7 +39,6 @@ class YouTubeLiveMarkingTest extends TestCase
         $this->jwtAuth($user)->post('/api/v1/qm/' . $this->ladder->abbreviation . '/' . $playerName, [
             'version' => '1.83',
             'type' => 'match me up',
-            'map_bitfield' => 234325324,
             'side' => 1,
         ])->assertOk();
 

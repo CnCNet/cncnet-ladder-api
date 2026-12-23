@@ -15,6 +15,7 @@ use App\Models\Player;
 use App\Models\PlayerHistory;
 use App\Models\QmLadderRules;
 use App\Models\QmMap;
+use App\Models\QmMapPick;
 use App\Models\QmMatch;
 use App\Models\QmMatchPlayer;
 use App\Models\Side;
@@ -137,6 +138,16 @@ trait QmPlayerHelper
             'tier' => 1,
             'qm_match_id' => $qmMatch?->id ?? null
         ], $attributes ?? []));
+    }
+
+    /** Saves the player's side (or -2 for a veto) for each map of the pool, in veto order. */
+    protected function saveMapPicks(Player $player, array $sides): void {
+        foreach ($player->ladder->mapPool->maps()->orderBy('bit_idx')->get() as $i => $qmMap) {
+            QmMapPick::updateOrCreate(
+                ['user_id' => $player->user_id, 'ladder_id' => $player->ladder_id, 'qm_map_id' => $qmMap->id],
+                ['side_index' => $sides[$i]]
+            );
+        }
     }
 
     protected function makePlayerHistory(Player $player, LadderHistory $lh) {

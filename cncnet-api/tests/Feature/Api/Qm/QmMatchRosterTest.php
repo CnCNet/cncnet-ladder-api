@@ -37,9 +37,7 @@ class QmMatchRosterTest extends TestCase
         return $this->jwtAuth($player->user)->post('/api/v1/qm/' . $ladder->abbreviation . '/' . $player->username, [
             'version' => '1.83',
             'type' => 'match me up',
-            'map_bitfield' => 0xffffffff,
             'side' => 1,
-            'map_sides' => [1, 1, 1, 1],
         ]);
     }
 
