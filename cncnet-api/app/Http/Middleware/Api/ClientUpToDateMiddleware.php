@@ -24,17 +24,12 @@ class ClientUpToDateMiddleware
 
     public function handle($request, Closure $next) {
 
-        // Reject clients still sending legacy map_bitfield or map_sides fields
-        if ($request->has('map_bitfield') || $request->has('map_sides')) {
-            return response()->json([
-                'error' => 'Client version too old, please update',
-                'min_version' => '1.86b',
-                'download_url' => 'https://cncnet.org/download'
-            ], 426);
-        }
+        // Clients before 1.86c still send map_bitfield / map_sides, which matchmaking no longer reads.
+        // They retry silently on HTTP errors, so answer with the fatal response they show to the user.
+        $sendsLegacyMapFields = $request->has('map_bitfield') || $request->has('map_sides');
 
         // Deprecate older versions
-        if ($this->qmService->checkQMClientRequiresUpdate($request->route('ladder'), $request->version) === true) {
+        if ($sendsLegacyMapFields || $this->qmService->checkQMClientRequiresUpdate($request->route('ladder'), $request->version) === true) {
             return $this->qmService->onFatalError(
                 "This version of the client is no longer supported, please restart the CnCNet client to get the latest updates"
             );

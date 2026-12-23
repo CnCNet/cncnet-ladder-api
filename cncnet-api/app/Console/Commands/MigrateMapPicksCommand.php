@@ -150,6 +150,8 @@ class MigrateMapPicksCommand extends Command
             ->orderBy('bit_idx')
             ->get();
 
+        $chosenSide = $matchPlayer->chosen_side === null ? null : (int) $matchPlayer->chosen_side;
+
         $created = 0;
         $skipped = 0;
 
@@ -170,6 +172,13 @@ class MigrateMapPicksCommand extends Command
                 continue;
             }
 
+            // The old client saved the main faction explicitly on every map. Store those as unset, so
+            // the map keeps following the main faction. Default-rejected maps stay explicit: the
+            // client vetoes them when they are unset.
+            if ($sideIndex >= -1 && $sideIndex === $chosenSide && !$qmMap->default_reject) {
+                $sideIndex = -3;
+            }
+
             if (!$dryRun) {
                 // Check if pick already exists
                 $existing = QmMapPick::where('user_id', $user->id)
@@ -182,7 +191,7 @@ class MigrateMapPicksCommand extends Command
                     continue;
                 }
 
-                // Create new pick (no encoding translation needed)
+                // Create new pick
                 QmMapPick::create([
                     'user_id' => $user->id,
                     'ladder_id' => $ladder->id,

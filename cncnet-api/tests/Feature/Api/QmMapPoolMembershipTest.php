@@ -165,6 +165,31 @@ class QmMapPoolMembershipTest extends TestCase
         $this->assertSame(2, $picks[$this->qmMaps[3]->id]);
     }
 
+    public function test_migration_command_stores_main_faction_picks_as_unset(): void
+    {
+        // default_reject is not fillable
+        DB::table('qm_maps')->where('id', $this->qmMaps[3]->id)->update(['default_reject' => 1]);
+
+        $this->makeLadderHistory($this->ladder);
+        $player = $this->makePlayerForLadder('handle1', $this->ladder, $this->user);
+        $this->makeQmMatchPlayer($player, $this->ladder, $this->makeQmMatch($this->ladder, $this->qmMaps[0]), [
+            'chosen_side' => 1,
+            'map_sides_id' => MapSideString::findValue('1,2,-2,1')->id,
+        ]);
+
+        $this->artisan('migrate:map-picks')->assertExitCode(0);
+
+        $picks = QmMapPick::where('user_id', $this->user->id)
+            ->where('ladder_id', $this->ladder->id)
+            ->pluck('side_index', 'qm_map_id');
+
+        $this->assertSame(-3, $picks[$this->qmMaps[0]->id]);
+        $this->assertSame(2, $picks[$this->qmMaps[1]->id]);
+        $this->assertSame(-2, $picks[$this->qmMaps[2]->id]);
+        // The client vetoes default-rejected maps without a pick, so this one stays explicit.
+        $this->assertSame(1, $picks[$this->qmMaps[3]->id]);
+    }
+
     public function test_backfill_migration_sets_ladder_id_from_pool(): void
     {
         $this->makeLadderIdStale($this->qmMaps[0], 0);

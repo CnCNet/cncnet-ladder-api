@@ -669,16 +669,16 @@ class QuickMatchService
                     return false;
                 }
 
-                // If player chose a specific faction (0+), verify it's allowed for this map
-                if ($sideIndex >= 0) {
-                    $allowedSides = $qmMap->sides_array();
-                    if (!in_array($sideIndex, $allowedSides)) {
-                        // Player's chosen faction not allowed on this map, exclude it
-                        return false;
-                    }
+                // Unset: the player would play this map with their main faction
+                if ($sideIndex < -1) {
+                    $sideIndex = $queueEntry->qmPlayer->chosen_side;
                 }
 
-                // -3 (unset/main faction) and -1 (random) are always acceptable
+                // The map must allow that side, including random (-1). The client hides maps
+                // that don't allow the main faction, so the player can't veto them.
+                if (!in_array($sideIndex, $qmMap->sides_array())) {
+                    return false;
+                }
             }
 
             return true; // All players can play this map
