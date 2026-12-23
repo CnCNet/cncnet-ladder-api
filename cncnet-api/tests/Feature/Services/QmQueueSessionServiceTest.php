@@ -3,6 +3,7 @@
 namespace Tests\Feature\Services;
 
 use App\Http\Services\QmQueueSessionService;
+use App\Models\Game;
 use App\Models\Ladder;
 use App\Models\Player;
 use App\Models\QmMatch;
@@ -95,6 +96,14 @@ class QmQueueSessionServiceTest extends TestCase
             $qmPlayer->qm_match_id = $match->id;
             $qmPlayer->save();
         }
+
+        return $match;
+    }
+
+    private function aiMatch(QmMatchPlayer $qmPlayer): QmMatch
+    {
+        $match = $this->match([$qmPlayer]);
+        Game::where('qm_match_id', $match->id)->update(['game_type' => Game::GAME_TYPE_1VS1_AI]);
 
         return $match;
     }
@@ -343,6 +352,31 @@ class QmQueueSessionServiceTest extends TestCase
 
         $this->assertSame(['matched', $match->id], [$this->sessionOf($matchedEntry)->outcome, $this->sessionOf($matchedEntry)->qm_match_id]);
         $this->assertSame('removed', $this->sessionOf($goneEntry)->outcome);
+    }
+
+    public function test_orphaned_session_of_an_ai_match_is_closed_as_an_ai_match(): void
+    {
+        [, $qmPlayer, $entry] = $this->queue();
+        $match = $this->aiMatch($qmPlayer);
+        $entry->delete();
+
+        $this->service()->closeOrphaned();
+        $this->service()->markAiMatch($entry->id, $match);
+
+        $this->assertSame(['ai_match', $match->id], [$this->sessionOf($entry)->outcome, $this->sessionOf($entry)->qm_match_id]);
+    }
+
+    public function test_second_entry_of_a_player_in_an_ai_match_ends_as_removed(): void
+    {
+        [$player, $qmPlayer, $entry] = $this->queue();
+        $second = $this->entry($qmPlayer);
+        $this->service()->start($player, $qmPlayer, $second, $this->ladder);
+        $this->service()->markAiMatch($entry->id, $this->aiMatch($qmPlayer));
+
+        $this->service()->endStale($second->fresh());
+
+        $this->assertSame('ai_match', $this->sessionOf($entry)->outcome);
+        $this->assertSame('removed', $this->sessionOf($second)->outcome);
     }
 
     public function test_active_session_is_not_closed_as_orphaned(): void

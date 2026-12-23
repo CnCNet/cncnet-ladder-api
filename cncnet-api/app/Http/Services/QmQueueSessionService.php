@@ -2,6 +2,7 @@
 
 namespace App\Http\Services;
 
+use App\Models\Game;
 use App\Models\Ladder;
 use App\Models\Player;
 use App\Models\QmMatch;
@@ -277,7 +278,7 @@ class QmQueueSessionService
 
     /**
      * Ends the open sessions of a player who was placed in a match. Concurrent requests can leave one
-     * player with two sessions, and only one of them may count as matched.
+     * player with two sessions, and only one of them may count as a match.
      */
     private function endAsPlaced(Collection $sessions, QmMatchPlayer $qmPlayer): void
     {
@@ -288,13 +289,20 @@ class QmQueueSessionService
 
         $qmMatch = QmMatch::find($qmPlayer->qm_match_id);
         $alreadyMatched = QmQueueSession::where('qm_match_player_id', $qmPlayer->id)
-            ->where('outcome', QmQueueSession::MATCHED)
+            ->whereIn('outcome', [QmQueueSession::MATCHED, QmQueueSession::AI_MATCH])
             ->exists();
 
         if ($qmMatch !== null && !$alreadyMatched)
         {
             $first = $sessions->sortBy('id')->first();
-            $this->markMatched($qmMatch, [$first->qm_queue_entry_id]);
+            if ($qmMatch->game?->game_type === Game::GAME_TYPE_1VS1_AI)
+            {
+                $this->markAiMatch($first->qm_queue_entry_id, $qmMatch);
+            }
+            else
+            {
+                $this->markMatched($qmMatch, [$first->qm_queue_entry_id]);
+            }
             $sessions = $sessions->reject(fn (QmQueueSession $session) => $session->id === $first->id);
         }
 
