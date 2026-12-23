@@ -2,6 +2,7 @@
 
 namespace App\Jobs\Qm;
 
+use App\Http\Services\ChatFlagService;
 use App\Http\Services\ReplayService;
 use App\Models\GameReplay;
 use Illuminate\Bus\Queueable;
@@ -37,10 +38,21 @@ class BuildReplayStatsJob implements ShouldQueue
             return;
         }
 
-        // Seals first: they say how far this copy reached, which decides whether it is the game's best.
         $service = new ReplayService();
+
+        // Nothing to read for a game type whose replays the site has no parser for - this also covers
+        // a job queued before the replay was replaced by one of those.
+        if (!$service->canParse($replay->game))
+        {
+            return;
+        }
+
+        // Seals first: they say how far this copy reached, which decides whether it is the game's best.
         $service->storeSeals($replay);
         $service->storeChat($replay);
         $service->refreshStats($replay->game_id);
+
+        // Each copy can add lines the others lacked.
+        (new ChatFlagService())->refresh($replay->game_id);
     }
 }

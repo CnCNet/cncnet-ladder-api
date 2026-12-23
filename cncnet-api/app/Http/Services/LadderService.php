@@ -667,7 +667,7 @@ class LadderService
             ];
         }
 
-        $isAnonymous = $player->user->userSettings->getIsAnonymousForLadderHistory($history);
+        $isAnonymous = $player->user?->userSettings?->getIsAnonymousForLadderHistory($history) ?? false;
 
         $last24HoursGames = $player->totalGames24Hours($history);
         $lastActive = $player->lastActive($history);
@@ -766,6 +766,10 @@ class LadderService
 
         foreach ($gameReport->playerGameReports as $playerGR)
         {
+            // Observers never had their cache incremented, so there is nothing to undo
+            if ($playerGR->spectator)
+                continue;
+
             if ($history->ladder->clans_allowed)
             {
                 $clan = $playerGR->clan;
@@ -783,10 +787,15 @@ class LadderService
 
             $pc->mark();
             $pc->points -= $playerGR->points;
-            $pc->games--;
-            // Use points > 0 instead of won flag to handle 2v2 cases where a player dies but team wins
-            if ($playerGR->points > 0)
-                $pc->wins--;
+
+            // Washed/drawn games were never counted for player caches, so there is nothing to undo
+            if ($history->ladder->clans_allowed || !$playerGR->draw)
+            {
+                $pc->games--;
+                // Use points > 0 instead of won flag to handle 2v2 cases where a player dies but team wins
+                if ($playerGR->points > 0)
+                    $pc->wins--;
+            }
 
             $pc->save();
         }
@@ -803,10 +812,12 @@ class LadderService
                 # Group playerGameReports by clan id, so we only update each clan once
                 # Grab the winning team, then opposite clan must be loser
                 $winningTeam = $gameReport->playerGameReports()->groupBy("clan_id")
+                    ->where("spectator", false)
                     ->where("won", true)
                     ->first();
 
                 $losingTeam = $gameReport->playerGameReports()->groupBy("clan_id")
+                    ->where("spectator", false)
                     ->where("clan_id", "!=", $winningTeam->clan_id)
                     ->first();
 
@@ -827,6 +838,10 @@ class LadderService
 
             foreach ($gameReport->playerGameReports as $playerGameReport)
             {
+                // Observers did not play, so the game must not count towards their games/losses
+                if ($playerGameReport->spectator)
+                    continue;
+
                 $this->savePlayerCache($playerGameReport, $history);
             }
         }
@@ -881,10 +896,15 @@ class LadderService
         $pc->mark();
 
         $pc->points += $playerGameReport->points;
-        $pc->games++;
-        // Use points > 0 instead of won flag to handle 2v2 cases where a player dies but team wins
-        if ($playerGameReport->points > 0)
-            $pc->wins++;
+
+        // Washed/drawn games count as neither a game played, a win nor a loss
+        if (!$playerGameReport->draw)
+        {
+            $pc->games++;
+            // Use points > 0 instead of won flag to handle 2v2 cases where a player dies but team wins
+            if ($playerGameReport->points > 0)
+                $pc->wins++;
+        }
 
         $pc->save();
     }

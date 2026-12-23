@@ -37,7 +37,7 @@ class TeamMatchRequestTest extends TestCase
 
     private function matchMeUpRequest(Player $player, ?array $body = null) {
 
-        $matchMeUpUrl = '/api/v2/qm/'.$this->ladder->abbreviation.'/';
+        $matchMeUpUrl = '/api/v1/qm/'.$this->ladder->abbreviation.'/';
         $matchMeUpPayload = array_merge([
             'version' => '1.83',
             'type' => 'match me up',

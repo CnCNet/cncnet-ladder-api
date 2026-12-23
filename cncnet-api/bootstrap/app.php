@@ -34,6 +34,12 @@ return Application::configure(basePath: dirname(__DIR__))
 
             'restrict' => \App\Http\Middleware\Restrict::class,
             'group' => \App\Http\Middleware\Group::class,
+            'event.ladder' => \App\Http\Middleware\ResolveLadderEvent::class,
+            'account.not_anonymized' => \App\Http\Middleware\RejectAnonymizedUser::class,
+        ]);
+
+        $middleware->web(append: [
+            \App\Http\Middleware\RejectAnonymizedUser::class,
         ]);
     })
     ->withSchedule(function (Schedule $schedule) {
@@ -61,6 +67,24 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('clear_inactive_queue_entries')->everyMinute();
         $schedule->command('qm:detect-failed-launches')
             ->everyTenMinutes();
+
+        // Self-service account deletions whose grace period has ended
+        $schedule->command('accounts:anonymize-due')
+            ->hourly()
+            ->withoutOverlapping(30)
+            ->onOneServer();
+
+        // Avatar files no user or clan references any more (skips files under 1h old).
+        $schedule->command('avatars:prune-orphans')
+            ->weeklyOn(1, '12:00') // Mondays 12:00 UTC
+            ->withoutOverlapping(60)
+            ->onOneServer();
+
+        // Ladder event dashboards: recompute live / pending_final events
+        $schedule->command('events:compute')
+            ->everyFiveMinutes()
+            ->withoutOverlapping(10)
+            ->onOneServer();
     })
     ->withExceptions(function (Exceptions $exceptions) {
 

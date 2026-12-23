@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\Api\V2\Qm;
 
+use App\DataTransferObjects\PlayerActivationResult;
 use App\Helpers\AIHelper;
 use App\Helpers\GameHelper;
 use App\Helpers\LeagueHelper;
 use App\Http\Services\PlayerService;
+use App\Http\Services\QmCanceledMatchService;
 use App\Http\Services\QuickMatchService;
 use App\Http\Services\QuickMatchSpawnService;
+use App\Http\Services\TeamMapTierUnlockService;
 use App\Jobs\Qm\FindOpponentJob;
 use App\Models\Game;
 use App\Models\IpAddress;
@@ -29,12 +32,15 @@ class MatchUpController
 {
     private $playerService;
     private $quickMatchService;
+    private QmCanceledMatchService $qmCanceledMatchService;
 
     public function __construct(
         PlayerService $playerService,
-        QuickMatchService $quickMatchService
+        QuickMatchService $quickMatchService,
+        QmCanceledMatchService $qmCanceledMatchService
     )
     {
+        $this->qmCanceledMatchService = $qmCanceledMatchService;
         $this->playerService = $playerService;
         $this->quickMatchService = $quickMatchService;
     }
@@ -60,10 +66,10 @@ class MatchUpController
         }
 
         // failsafe, is user allowed to match on 2v2 ladder
-        if ($ladder->ladder_type == Ladder::TWO_VS_TWO && !$user->userSettings->allow_2v2_ladders)
+        if ($ladder->isRanked2v2LockedFor($user))
         {
             return $this->quickMatchService->onFatalError(
-                $playerName . ' is not allowed to play on 2v2 ladders, speak with admins for assistance ' . $ladder->abbreviation
+                "Ranked 2v2 isn't unlocked for " . $playerName . " yet. We recommend practicing in unranked 2v2 first. Once you've improved, ask an admin to review your access on Discord."
             );
         }
 
@@ -88,8 +94,16 @@ class MatchUpController
         //     }
         // }
 
-        # Check player has an active nick to play with, set one if not
-        $this->playerService->setActiveUsername($player, $ladder);
+        # Check player has an active nick to play with, activate it if the user is below the active nickname limit
+        $activation = $this->playerService->setActiveUsername($player, $ladder);
+        if ($activation->status === PlayerActivationResult::LIMIT_REACHED)
+        {
+            return $this->quickMatchService->onFatalError(
+                $playerName . ' is not an active nickname this month. Active nickname(s) on '
+                    . $ladder->abbreviation . ': ' . implode(', ', $activation->activeUsernames)
+                    . '. The maximum number of active nicknames is ' . $activation->limit . '.'
+            );
+        }
 
         $this->playerService->createPlayerRatingIfNull($player);
 
@@ -184,44 +198,7 @@ class MatchUpController
                     //match not ready
                     if ($qmState->state_type_id === 7)
                     {
-                        // Load match data with relationships for denormalization
-                        $qmMatch->load(['map.map', 'players.player']);
-
-                        // Build player data array with username and color
-                        $playerData = $qmMatch->players->map(function($qmPlayer) {
-                            return [
-                                'username' => $qmPlayer->player->username ?? 'Unknown',
-                                'color' => $qmPlayer->color
-                            ];
-                        })->values()->toArray();
-
-                        // Get all player usernames from this match
-                        $allPlayerUsernames = $qmMatch->players->pluck('player.username')->filter()->toArray();
-
-                        // Validate that we have at least some usernames
-                        if (empty($allPlayerUsernames)) {
-                            \Log::warning("QM Match {$qmMatch->id} has no valid player usernames");
-                            // Continue with empty arrays - better to track the match than skip it
-                        }
-
-                        // Current player is the one canceling
-                        $canceledByUsernames = [$player->username];
-
-                        // Affected players are everyone except the canceling player
-                        $affectedPlayerUsernames = array_filter($allPlayerUsernames, function($username) use ($player) {
-                            return $username !== $player->username;
-                        });
-
-                        $canceledMatch = new QmCanceledMatch();
-                        $canceledMatch->qm_match_id = $qmMatch->id;
-                        $canceledMatch->player_id = $player->id;
-                        $canceledMatch->ladder_id = $qmMatch->ladder_id;
-                        $canceledMatch->map_name = $qmMatch->map->description ?? $qmMatch->map->map->name ?? 'Unknown';
-                        $canceledMatch->canceled_by_usernames = implode(',', $canceledByUsernames);
-                        $canceledMatch->affected_player_usernames = implode(',', $affectedPlayerUsernames);
-                        $canceledMatch->player_data = $playerData; // Model has array cast, auto json_encodes
-                        $canceledMatch->reason = 'player_canceled';
-                        $canceledMatch->save();
+                        $this->qmCanceledMatchService->recordPlayerCancel($qmMatch, $player);
                     }
 
                     if (isset($peers))
@@ -306,6 +283,9 @@ class MatchUpController
                     'Side (' . $request->side . ') is not allowed'
                 );
             }
+
+            // New queue session: tell team ladder players about the map tier lock (picked up by checkForAlerts below)
+            app(TeamMapTierUnlockService::class)->notifyOnQueueStart($ladder, $player, (bool) $qmPlayer->is_observer);
         }
 
         // Important check, sent from qm client
@@ -377,6 +357,16 @@ class MatchUpController
         // If no match has been found already, then queue up to match an opponent
         if (!isset($qmPlayer->qm_match_id))
         {
+            // No queue entry yet means the player is joining the queue now, not polling.
+            if (!isset($qmPlayer->qEntry))
+            {
+                $restrictedAlert = $this->quickMatchService->restrictedRangeAlert($ladder, $player, $qmPlayer);
+                if ($restrictedAlert !== null)
+                {
+                    $alert = ($alert ?? '') . $restrictedAlert;
+                }
+            }
+
             $qmQueueEntry = $this->quickMatchService->createOrUpdateQueueEntry($player, $qmPlayer, $ladder->current_history, $gameType);
 
             // Push a job to find an opponent

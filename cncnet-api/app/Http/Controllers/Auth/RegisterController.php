@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\BanEvasionHash;
 use App\Models\User;
 use App\Models\UserSettings;
+use Closure;
 use Illuminate\Foundation\Auth\RegistersUsers;
 use Illuminate\Support\Facades\Validator;
 
@@ -50,7 +52,16 @@ class RegisterController extends Controller
     {
         return Validator::make($data, [
             'name' => 'required|max:255',
-            'email' => 'required|email|max:255|unique:users',
+            'email' => [
+                'required', 'email', 'max:255', 'unique:users',
+                function (string $attribute, $value, Closure $fail)
+                {
+                    if (BanEvasionHash::matches(BanEvasionHash::TYPE_EMAIL, (string) $value))
+                    {
+                        $fail('Registration could not be completed. Please contact an administrator.');
+                    }
+                },
+            ],
             'password' => 'required|min:6|confirmed',
         ]);
     }

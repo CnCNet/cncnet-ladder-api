@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\User\AnonymizeUserAction;
 use App\Helpers\GameHelper;
 use App\Http\Services\AdminService;
+use App\Http\Services\AvatarService;
 use App\Http\Services\LadderService;
 use App\Models\Clan;
 use App\Models\GameObjectSchema;
@@ -26,6 +28,7 @@ use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use App\Models\IpAddressHistory;
@@ -34,6 +37,20 @@ use Spatie\Activitylog\Models\Activity;
 
 class AdminController extends Controller
 {
+    /**
+     * Tabs on the ladder setup page, keyed by their ?tab= value, in display order.
+     */
+    public const LADDER_SETUP_TABS = [
+        'general'     => 'General',
+        'staff'       => 'Staff',
+        'factions'    => 'Factions',
+        'maps'        => 'Maps',
+        'matchmaking' => 'Matchmaking',
+        'scoring'     => 'Scoring',
+        'game-client' => 'Game & Client',
+        'danger'      => 'Danger zone',
+    ];
+
     /**
      * Show audit log events with filtering.
      */
@@ -173,8 +190,21 @@ class AdminController extends Controller
         $mapPools = $ladder->mapPools;
         $maps = $ladder->maps;
         $user = $request->user();
-        $spawnOptions = \App\Models\SpawnOption::all();
+        $spawnOptions = \App\Models\SpawnOption::with('name')->get();
         $ladderTypes = \App\Models\Ladder::LADDER_TYPES;
+
+        // Only a whitelisted key is ever rendered; anything else falls back to General.
+        $tabs = self::LADDER_SETUP_TABS;
+        $requestedTab = $request->query('tab');
+        $activeTab = is_string($requestedTab) && array_key_exists($requestedTab, $tabs) ? $requestedTab : 'general';
+
+        $admins = $ladder->admins()->with('user')->get();
+        $moderators = $ladder->moderators()->where('admin', '=', false)->with('user')->get();
+        $testers = $ladder->testers()->where('admin', '=', false)->where('moderator', '=', false)->with('user')->get();
+        $sides = $ladder->sides()->orderBy('local_id', 'ASC')->get();
+        $nextSideIndex = ($sides->max('local_id') ?? -1) + 1;
+        $spawnOptionValues = $ladder->spawnOptionValues()->with(['spawnOption.name', 'value'])->get();
+        $alerts = $ladder->alerts;
 
         return view("admin.ladder-setup", compact(
             'ladders',
@@ -186,7 +216,16 @@ class AdminController extends Controller
             'maps',
             'user',
             'spawnOptions',
-            'ladderTypes'
+            'ladderTypes',
+            'tabs',
+            'activeTab',
+            'admins',
+            'moderators',
+            'testers',
+            'sides',
+            'nextSideIndex',
+            'spawnOptionValues',
+            'alerts'
         ));
     }
 
@@ -266,35 +305,95 @@ class AdminController extends Controller
         return $this->adminService->saveQMLadderRulesRequest($request, $ladderId);
     }
 
-    public function editSpawnOptionValue(Request $request)
+    /**
+     * Add, update or remove a spawn option value, either ladder-wide (no qm_map_id)
+     * or for one map of this ladder's map pools (qm_map_id). Only values that belong
+     * to the ladder in the URL can be changed; the ladder_id field in the request is ignored.
+     */
+    public function editSpawnOptionValue(Request $request, $ladderId)
     {
+        $ladderId = (int) $ladderId;
+
         if ($request->id == "new")
             $sov = new \App\Models\SpawnOptionValue;
         else
             $sov = \App\Models\SpawnOptionValue::find($request->id);
 
-        if ($request->update !== null && $request->update == 2)
+        if ($sov !== null && $sov->exists && !$this->spawnOptionValueBelongsToLadder($sov, $ladderId))
+        {
+            // Treat another ladder's option as missing rather than revealing that it exists.
+            $sov = null;
+        }
+
+        $isDelete = $request->update !== null && $request->update == 2;
+
+        if ($sov === null || ($isDelete && !$sov->exists))
+        {
+            $request->session()->flash('error', "Option not found, it may already have been removed.");
+            return redirect()->back();
+        }
+
+        if ($isDelete)
         {
             $sov->delete();
             $request->session()->flash('success', "Option has been deleted.");
         }
         else
         {
-            if ($sov == null)
+            if (!$request->filled('spawn_option_id') || !\App\Models\SpawnOption::whereKey($request->spawn_option_id)->exists())
             {
-                $sov = new \App\Models\SpawnOptionValue;
+                $request->session()->flash('error', "Spawn option not found.");
+                return redirect()->back();
             }
 
-            $sov->ladder_id = $request->ladder_id;
-            $sov->qm_map_id = $request->qm_map_id;
+            if ($request->value === null || trim((string) $request->value) === '')
+            {
+                $request->session()->flash('error', "A value is required.");
+                return redirect()->back();
+            }
+
+            if ($sov->exists)
+            {
+                // An update keeps the option's scope; a map option never becomes ladder-wide, or the reverse.
+                $qmMapId = $sov->qm_map_id !== null ? (int) $sov->qm_map_id : null;
+            }
+            else
+            {
+                $qmMapId = $request->filled('qm_map_id') ? (int) $request->qm_map_id : null;
+                if ($qmMapId !== null && !$this->qmMapBelongsToLadder($qmMapId, $ladderId))
+                {
+                    $request->session()->flash('error', "Map not found on this ladder.");
+                    return redirect()->back();
+                }
+            }
+
+            // Map options are tied to their map; ladder options to the ladder in the URL.
+            $sov->ladder_id = $qmMapId === null ? $ladderId : null;
+            $sov->qm_map_id = $qmMapId;
             $sov->spawn_option_id = $request->spawn_option_id;
             $sov->value_id = SpawnOptionString::findOrCreate($request->value)->id;
             $sov->save();
             $request->session()->flash('success', "Option has been updated.");
         }
 
-        $request->session()->flash('success', "No action applied");
         return redirect()->back();
+    }
+
+    private function spawnOptionValueBelongsToLadder(\App\Models\SpawnOptionValue $sov, int $ladderId): bool
+    {
+        if ($sov->qm_map_id !== null)
+            return $this->qmMapBelongsToLadder((int) $sov->qm_map_id, $ladderId);
+
+        return (int) $sov->ladder_id === $ladderId;
+    }
+
+    private function qmMapBelongsToLadder(int $qmMapId, int $ladderId): bool
+    {
+        // The map pool decides which ladder a map belongs to.
+        return \App\Models\QmMap::where('qm_maps.id', '=', $qmMapId)
+            ->join('map_pools', 'map_pools.id', '=', 'qm_maps.map_pool_id')
+            ->where('map_pools.ladder_id', '=', $ladderId)
+            ->exists();
     }
 
     public function getChatBannedUsers(Request $request)
@@ -684,17 +783,64 @@ class AdminController extends Controller
 
         return view("admin.edit-user", [
             "user" => $user,
-            "duplicates" => $duplicates
+            "duplicates" => $duplicates,
+            "anonymizeGroup" => $user->collectDuplicates(true),
         ]);
     }
 
-    public function updateUser(Request $request)
+    /**
+     * Anonymizes the user and every duplicate account linked to them right away.
+     */
+    public function anonymizeUser(Request $request, AnonymizeUserAction $action)
+    {
+        $target = User::findOrFail($request->userId);
+        $group = $target->collectDuplicates(true);
+        $editPage = redirect()->route('admin.edit-user', ['userId' => $target->id]);
+
+        if ($group->every(fn (User $u) => $u->isAnonymized()))
+        {
+            return $editPage->with('info', 'Account is already anonymized');
+        }
+
+        if ($group->contains(fn (User $u) => $u->isModerator()) || $group->contains('id', $request->user()->id))
+        {
+            return redirect()->back()->with('error', 'Staff accounts and your own account cannot be anonymized.');
+        }
+
+        $typed = $request->input('confirm_name');
+        if (!is_string($typed) || trim($typed) === '' || trim($typed) !== trim($target->name))
+        {
+            return redirect()->back()->with('error', "The name you typed does not match {$target->name}. Nothing was changed.");
+        }
+
+        $result = $action->execute($target);
+
+        if ($result->count() === 0)
+        {
+            return $editPage->with('info', 'Account is already anonymized');
+        }
+
+        activity()
+            ->causedBy($request->user())
+            ->performedOn($target)
+            ->event('anonymized')
+            ->withProperties(['user_ids' => $result->userIds])
+            ->log('Account anonymized');
+
+        return $editPage->with('success', "Anonymized {$result->count()} account(s).");
+    }
+
+    public function updateUser(Request $request, AvatarService $avatarService)
     {
         $user = User::where("id", $request->userId)->first();
 
         if ($request->removeUserAvatar == "on")
         {
-            $user->removeAvatar();
+            $oldAvatarPath = $user->avatar_path;
+            $user->avatar_path = null;
+            $user->save();
+            // Only after the save: the file must stay if it failed.
+            $avatarService->deleteReplaced($oldAvatarPath, null);
         }
 
         if ($request->removeUserEmoji == "on")
@@ -769,7 +915,7 @@ class AdminController extends Controller
         }
 
         $user->userSettings->is_anonymous = $request->is_anonymous == "on" ? true : false;
-        $user->userSettings->allow_2v2_ladders = $request->allow_2v2_ladders == "on" ? true : false;
+        $user->userSettings->unrestricted_2v2 = $request->unrestricted_2v2 == "on" ? true : false;
         $user->userSettings->save();
 
         $duplicates = $this->loadDuplicateDataForUser($user);
@@ -777,6 +923,7 @@ class AdminController extends Controller
         return view("admin.edit-user", [
             "user" => $user,
             "duplicates" => $duplicates,
+            "anonymizeGroup" => $user->collectDuplicates(true),
         ]);
     }
 
@@ -1722,6 +1869,11 @@ class AdminController extends Controller
 
     public function editPlayerName(Request $request, $ladderId, $playerId)
     {
+        if (is_string($request->input('player_name')))
+        {
+            $request->merge(['player_name' => trim($request->input('player_name'))]);
+        }
+
         try
         {
             $this->validate($request, [
@@ -1739,38 +1891,27 @@ class AdminController extends Controller
             throw $e;
         }
 
-        $history = LadderHistory::where('id', $request->history_id)->first();
+        $newName = $request->player_name;
 
         $player = Player::where('id', $playerId)
             ->where('ladder_id', $ladderId)
             ->first();
-        $oldName = $player->username;
 
         if ($player == null)
         {
-            Log::error("No existing player found with this player id: $player->id");
+            Log::error("No existing player found with this player id: $playerId");
             $request->session()->flash('error', "No existing player found with this player id");
             return redirect()->back();
         }
 
-        $playerCaches = PlayerCache::where('player_id', $player->id)->get();
+        $oldName = $player->username;
 
-        if ($playerCaches != null)
-        {
-            //update player name in player caches
-            foreach ($playerCaches as $playerCache)
-            {
-                $playerCache->player_name = $player->username;
-                $playerCache->save();
-            }
-        }
-
-        $newName = $request->player_name;
-        $newName = trim($newName);
+        $history = LadderHistory::where('id', $request->history_id)->first();
 
         //check if this name already belongs to another player in this ladder
         $existing_players_count = Player::where('username', $newName)
             ->where('ladder_id', $history->ladder->id)
+            ->where('id', '!=', $player->id)
             ->count();
         if ($existing_players_count > 0)
         {
@@ -1779,9 +1920,24 @@ class AdminController extends Controller
             return redirect()->back();
         }
 
-        //update player name to the new name
-        $player->username = $newName;
-        $player->save();
+        DB::transaction(function () use ($request, $player, $oldName, $newName)
+        {
+            $player->username = $newName;
+            $player->save();
+
+            PlayerCache::where('player_id', $player->id)->update(['player_name' => $newName]);
+
+            activity()
+                ->causedBy($request->user())
+                ->performedOn($player)
+                ->event('player_renamed')
+                ->withProperties([
+                    'old_name' => $oldName,
+                    'new_name' => $newName,
+                    'ladder_id' => $player->ladder_id,
+                ])
+                ->log('Player renamed');
+        });
 
         $url = URLHelper::getPlayerProfileUrl($history, $player->username);
         $request->session()->flash('success', "Player name has been updated to " . $player->username);

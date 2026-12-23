@@ -9,6 +9,7 @@ use App\Models\Game;
 use App\Models\IpAddress;
 use App\Models\Ladder;
 use App\Models\LadderHistory;
+use App\Models\Player;
 use App\Models\PlayerGameReport;
 use App\Models\QmLadderRules;
 use App\Models\QmMap;
@@ -19,6 +20,7 @@ use App\Models\QmQueueEntry;
 use App\Models\User;
 use Exception;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class QuickMatchService
@@ -139,6 +141,10 @@ class QuickMatchService
         {
             $qmPlayer->twitch_live_at_start = false;
         }
+
+        // Organiser-approved YouTube streamers count as live for every game they play (not observe)
+        $qmPlayer->youtube_live_at_start = !($qmPlayer->is_observer ?? false)
+            && (bool) $player->user?->streams_on_youtube;
 
         $qmPlayer->save();
         return $qmPlayer;
@@ -294,6 +300,27 @@ class QuickMatchService
         if (empty($alert)) return null;
 
         return $alert;
+    }
+
+    /**
+     * Message for a restricted player joining a 2v2 queue, or null if none applies.
+     * Returned at most once every 30 days per primary account and ladder.
+     * Observers don't play in the match, so the range does not apply to them.
+     */
+    public function restrictedRangeAlert(Ladder $ladder, Player $player, QmMatchPlayer $qmPlayer): ?string
+    {
+        if ($qmPlayer->isObserver() || !$ladder->isRanked2v2RestrictedFor($player->user))
+        {
+            return null;
+        }
+
+        $key = "restricted-2v2-alert:{$ladder->id}:{$player->user->primaryId()}";
+        if (!Cache::add($key, true, now()->addDays(30)))
+        {
+            return null;
+        }
+
+        return "@{$player->username} Your ranked 2v2 matchmaking is limited: you only match players with a similar ELO rating, so you may wait longer for a match. This is not a ban.<br>\n<br>\n";
     }
 
     public function createOrUpdateQueueEntry($player, $qmPlayer, $history, $gameType)
@@ -758,7 +785,33 @@ class QuickMatchService
         }
         $qmPlayer->save();
 
+        $this->snapshotRoster($qmMatch);
+
         return $qmMatch;
+    }
+
+    /**
+     * Stores the original roster of the match. Diagnostic only: a failure never stops match creation.
+     */
+    private function snapshotRoster(QmMatch $qmMatch): void
+    {
+        try
+        {
+            $qmMatch->load('players.player');
+            $qmMatch->roster = $qmMatch->players->sortBy('id')->values()->map(fn(QmMatchPlayer $p) => [
+                'player_id' => $p->player_id,
+                'username' => $p->player?->username ?? 'Unknown',
+                'color' => $p->color,
+                'team' => $p->team,
+                'is_observer' => (bool) $p->is_observer,
+            ])->all();
+            $qmMatch->save();
+        }
+        catch (\Throwable $e)
+        {
+            Log::warning("[QuickMatchService::snapshotRoster] Could not store roster for match {$qmMatch->id}: " . $e->getMessage());
+            $qmMatch->roster = null;
+        }
     }
 
     private function setQmPlayerObserverColorLocation($qmPlayer)
@@ -1362,6 +1415,7 @@ class QuickMatchService
             );
         }
 
+        $this->snapshotRoster($qmMatch);
 
         $playerNames = implode(",", ClanMatchupHandler::getPlayerNamesInQueue($otherQmQueueEntries));
 
@@ -1462,6 +1516,8 @@ class QuickMatchService
         // Set observer spawn locations and flags
         $this->setObserversSpawns($observers, $qmMatch, $colors);
 
+        $this->snapshotRoster($qmMatch);
+
         // Log final spawn configuration for all players
         $allPlayers = $qmMatch->players;
         foreach ($allPlayers as $p) {
@@ -1557,6 +1613,7 @@ class QuickMatchService
 
             // Set match player attributes
             $qmObserver->is_observer = true;
+            $qmObserver->youtube_live_at_start = false;
             $qmObserver->team = 'observer';
             $qmObserver->color = $colors++;
             $qmObserver->location = -1;
@@ -1813,7 +1870,7 @@ class QuickMatchService
             // TODO set the ELO threshold as a qm ladder rules configurable value
             $eloThreshold = 1200;
 
-            if (!$matchAnyMap && $elo < $eloThreshold && count($tier1Maps) > 0) // use a tier 1 map, if ELO < 1200
+            if (!$matchAnyMap && $elo <= $eloThreshold && count($tier1Maps) > 0) // use a tier 1 map, if ELO <= 1200 (new players start at 1200)
             {
                 $randIdx = mt_rand(0, count($tier1Maps) - 1);  // pick a tier 1 map
                 $map = $tier1Maps[$randIdx];

@@ -35,6 +35,13 @@
             <h5>Email: {{ $user->email }}</h5>
             <h5>User ID: <a href="{{ route('admin.users', ['userId' => $user->id]) }}">#{{ $user->id }}</a></h5>
             <h5>Account type: {{ $user->accountType() }}</h5>
+
+            @foreach (['success' => 'success', 'error' => 'danger', 'info' => 'info'] as $flash => $alertClass)
+                @if (session($flash))
+                    <div class="alert alert-{{ $alertClass }}">{{ session($flash) }}</div>
+                @endif
+            @endforeach
+
             <div class="user-info" id="settings">
                 <h2>Basic user settings</h2>
                 <form method="POST" action="/admin/users/edit/{{ $user->id }}">
@@ -81,22 +88,15 @@
 
                     <p class="mt-2 mb-2">
                         <label>
-                            <input id="disabledPointFilter" type="checkbox" name="disabledPointFilter" {{ $user->userSettings->disabledPointFilter ? 'checked' : '' }} />
+                            <input id="disabledPointFilter" type="checkbox" name="disabledPointFilter" {{ $user->userSettings?->disabledPointFilter ? 'checked' : '' }} />
                             disabledPointFilter
                         </label>
                     </p>
 
                     <p class="mt-2 mb-2">
                         <label>
-                            <input id="do_not_match_yuri" type="checkbox" name="do_not_match_yuri" {{ $user->userSettings->do_not_match_yuri ? 'checked' : '' }} />
-                            do_not_match_yuri
-                        </label>
-                    </p>
-
-                    <p class="mt-2 mb-2">
-                        <label>
                             <input id="is_anonymous" type="checkbox" name="is_anonymous"
-                                {{ $user->userSettings->is_anonymous && !$user->isModerator() ? 'checked' : '' }}
+                                {{ $user->userSettings?->is_anonymous && !$user->isModerator() ? 'checked' : '' }}
                                 {{ $user->isModerator() ? 'disabled' : '' }} />
                             is_anonymous
                         </label>
@@ -104,9 +104,12 @@
 
                     <p class="mt-2 mb-2">
                         <label>
-                            <input type="checkbox" id="allow_2v2_ladders" name="allow_2v2_ladders" {{ $user->userSettings->allow_2v2_ladders ? 'checked' : '' }} />
-                            Allowed to play 2v2 ladders
+                            <input type="checkbox" id="unrestricted_2v2" name="unrestricted_2v2" {{ $user->userSettings?->unrestricted_2v2 ? 'checked' : '' }} />
+                            Unrestricted 2v2 matchmaking
                         </label>
+                        <small class="form-text d-block">
+                            Untick for a player who should practice in unranked 2v2 first. They can then only match players within a 2v2 ladder's restricted ELO range, and are locked out of 2v2 ladders where that range is 0. This is a skill gate, not a ban: their other ladders are unaffected. Use a ban to block all ladders.
+                        </small>
                     </p>
 
                     <p class="mt-2 mb-2">
@@ -204,6 +207,45 @@
                     <div id="message_box" class="alert alert-danger mt-2">The given user id is invalid or does not exist.</div>
                 @enderror
             </div>
+
+            @if ($user->isAnonymized())
+                <h5>Account anonymized on {{ $user->anonymized_at->format('Y-m-d H:i') }} UTC</h5>
+            @else
+                <x-danger-zone title="Danger zone" id="danger_zone" class="mb-5">
+                    <p>Removes this user's personal data permanently. Games, points and ratings are kept under an anonymous name.</p>
+                    <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#anonymizeUserModal">Anonymize account</button>
+                </x-danger-zone>
+
+                <div class="modal fade" id="anonymizeUserModal" tabindex="-1" aria-labelledby="anonymizeUserModalLabel" aria-hidden="true">
+                    <div class="modal-dialog">
+                        <form class="modal-content" method="POST" action="/admin/users/edit/{{ $user->id }}/anonymize">
+                            @csrf
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="anonymizeUserModalLabel">Anonymize account?</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body">
+                                <p>This cannot be undone. These accounts will be anonymized:</p>
+                                <ul>
+                                    @foreach ($anonymizeGroup->filter(fn ($member) => !$member->isAnonymized()) as $member)
+                                        <li>#{{ $member->id }} {{ $member->name }}</li>
+                                    @endforeach
+                                </ul>
+                                <label for="anonymize_confirm_name" class="form-label">
+                                    Type <strong>{{ $user->name }}</strong> to confirm
+                                </label>
+                                <input id="anonymize_confirm_name" type="text" name="confirm_name" class="form-control border"
+                                    autocomplete="off" spellcheck="false" required
+                                    data-confirm-gate="#anonymizeSubmitButton" data-confirm-gate-match="{{ $user->name }}">
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                <button type="submit" id="anonymizeSubmitButton" class="btn btn-danger" disabled>Anonymize account</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            @endif
         </div>
     </div>
 </div>

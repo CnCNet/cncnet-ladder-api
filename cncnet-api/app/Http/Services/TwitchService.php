@@ -35,6 +35,10 @@ class TwitchService
 
     public function isUserLive(string $username): bool
     {
+        if (empty($this->clientId) || empty($this->clientSecret)) {
+            return false;
+        }
+
         $token = $this->getAccessToken();
 
         if (!$token) {

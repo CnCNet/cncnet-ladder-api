@@ -11,6 +11,7 @@ use App\Http\Services\Replay\ReplayStatsBuilder;
 use App\Http\Services\ReplayService;
 use App\Models\CountableObjectHeap;
 use App\Models\Game;
+use App\Models\GameChatFlag;
 use App\Models\GameReplayStats;
 use App\Models\GameReport;
 use App\Models\Ladder;
@@ -133,13 +134,25 @@ class GetGameDetailAction
             );
         }
 
-        $viewData['replayStats'] = $this->getReplayStats($game, $history, $authenticatedUser);
-        $viewData['replayIntegrity'] = $this->getReplayIntegrity($game, $history, $authenticatedUser);
+        $supportsReplayAnalysis = (new ReplayService())->canParse($game);
+        $viewData['replayStats'] = $supportsReplayAnalysis
+            ? $this->getReplayStats($game, $history, $authenticatedUser)
+            : null;
+        $viewData['replayIntegrity'] = $supportsReplayAnalysis
+            ? $this->getReplayIntegrity($game, $history, $authenticatedUser)
+            : null;
         $viewData['replayStaff'] = $authenticatedUser !== null && ($authenticatedUser->isModerator()
             || $authenticatedUser->isLadderAdmin($history->ladder) || $authenticatedUser->isLadderMod($history->ladder));
 
+        // The Connection card is staff only; drop its data too, or it would still reach the page's JSON.
+        if (!$viewData['replayStaff'] && is_array($viewData['replayStats'])) {
+            unset($viewData['replayStats']['connection']);
+        }
+
         // Staff only, and never read for anyone else, so the chat cannot reach a page by mistake.
-        $viewData['replayChat'] = $viewData['replayStaff'] ? $this->getReplayChat($game) : null;
+        $viewData['replayChat'] = $supportsReplayAnalysis && $viewData['replayStaff']
+            ? $this->getReplayChat($game)
+            : null;
 
         return $viewData;
     }
@@ -155,8 +168,16 @@ class GetGameDetailAction
             return null;
         }
 
+        // Each flag staff have not dismissed, on the line it starts at: the line itself for a word,
+        // the first line of a burst or of the repeats.
+        $flags = GameChatFlag::where('game_id', $game->id)->where('status', '!=', GameChatFlag::DISMISSED)
+            ->get()->groupBy(fn (GameChatFlag $f) => "{$f->house}|{$f->frame}");
+
         foreach ($chat['lines'] as &$line) {
             $line['color'] = ReplayStatsBuilder::COLOURS[$line['color']] ?? 'none';
+            $line['flags'] = ($flags["{$line['house']}|{$line['f']}"] ?? collect())
+                ->map(fn (GameChatFlag $f) => (GameChatFlag::REASONS[$f->reason] ?? $f->reason) . ': ' . $f->detail)
+                ->values()->all();
         }
         unset($line);
 
@@ -192,11 +213,12 @@ class GetGameDetailAction
     }
 
     /**
-     * Statistics read from the game's replay, shown to whoever the ladder lets download its replays.
+     * Statistics read from the game's replay: public when the ladder lets everyone download its
+     * replays, otherwise shown to whoever may download them.
      */
     private function getReplayStats(Game $game, LadderHistory $history, ?Authenticatable $user): ?array
     {
-        if (!$history->ladder->allowedToDownloadReplays($user)) {
+        if (!$history->ladder->allowedToSeeReplayStats($user)) {
             return null;
         }
 

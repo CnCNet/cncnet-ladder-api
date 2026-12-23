@@ -38,7 +38,7 @@ Route::group(['prefix' => 'v1'], function ()
     // Route::get('/test-reward-points', [\App\Http\Controllers\ApiLadderController::class, 'reprocessTeamPointsByGameId']);
     Route::post('/test', [\App\Http\Controllers\ApiLadderController::class, 'testStatsDump']);
 
-    Route::group(['middleware' => 'auth:api'], function ()
+    Route::group(['middleware' => ['auth:api', 'account.not_anonymized:api']], function ()
     {
 
         Route::get('/user/info', [\App\Http\Controllers\ApiUserController::class, 'getUserInfo']);
@@ -106,11 +106,17 @@ Route::group(['prefix' => 'v1'], function ()
         Route::get('/{abbreviation}/active', [\App\Http\Controllers\ApiIrcController::class, 'getActivePlayers']);
     });
 
+    // Ladder event dashboards (precomputed payload; 60s public cache)
+    Route::get('/events/{slug}', [\App\Http\Controllers\Api\V1\EventController::class, 'show'])
+        ->where('slug', '[a-z0-9-]+')
+        ->middleware('cache.short.public');
+
     // Short cache ladder endpoints
     Route::group(['prefix' => 'ladder', 'middleware' => 'cache.public'], function ()
     {
 
         Route::get('/{game}/top/{count}', [\App\Http\Controllers\ApiLadderController::class, 'getLadderTopList']);
+        Route::get('/{game}/today', [\App\Http\Controllers\ApiLadderController::class, 'getLadderDailyTopPlayers']);
         Route::get('/{game}/player/{player}', [\App\Http\Controllers\ApiLadderController::class, 'getLadderPlayerFromPublicApi']);
         Route::get('/{game}/player/{player}/webview', [\App\Http\Controllers\ApiLadderStatsProfile::class, 'getWebview']);
         Route::get('/{game}/player/{player}/today', [\App\Http\Controllers\ApiLadderController::class, 'getPlayerDailyStats']);
@@ -137,7 +143,7 @@ Route::group(['prefix' => 'v2'], function ()
     Route::get("/bans", [\App\Http\Controllers\Api\V2\Bans\ApiBanController::class, 'getBans']);
     Route::get("/events", [\App\Http\Controllers\Api\V2\Events\ApiEventController::class, 'getEvents']);
 
-    Route::group(['middleware' => 'auth:api'], function ()
+    Route::group(['middleware' => ['auth:api', 'account.not_anonymized:api']], function ()
     {
         Route::get('/user/account', [\App\Http\Controllers\Api\V2\User\ApiUserController::class, 'getAccount']);
     });
@@ -146,11 +152,12 @@ Route::group(['prefix' => 'v2'], function ()
 
 Route::group(['prefix' => 'v1'], function ()
 {
-    Route::group(['middleware' => 'auth:api'], function ()
+    Route::group(['middleware' => ['auth:api', 'account.not_anonymized:api']], function ()
     {
         Route::post('/qm/{ladder:abbreviation}/{playerName}', \App\Http\Controllers\Api\V2\Qm\MatchUpController::class)
             ->middleware([
                 \App\Http\Middleware\Api\ClientUpToDateMiddleware::class,
+                \App\Http\Middleware\Api\AccountDeletionMiddleware::class,
                 \App\Http\Middleware\Api\ShadowBanMiddleware::class,
                 \App\Http\Middleware\Api\BanMiddleware::class,
                 \App\Http\Middleware\Api\VerifiedEmailMiddleware::class,

@@ -43,6 +43,7 @@
 @import "components/news-boxes";
 @import "components/game-icons";
 @import "components/replay-insights";
+@import "components/danger-zone";
 
 
 @import "global";
@@ -53,11 +54,13 @@
         "pages/player-detail",
         "pages/ladder-index",
         "pages/ladder-account",
+        "pages/account-settings",
         "pages/ladder-admin",
         "pages/game-detail",
         "pages/components/clan-versus-header",
         "pages/clan-detail",
-        "pages/news-detail";
+        "pages/news-detail",
+        "pages/ladder-event";
 
 
 @import "ladder-global";

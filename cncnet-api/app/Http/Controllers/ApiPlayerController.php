@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\DataTransferObjects\PlayerActivationResult;
 use App\Http\Services\AuthService;
 use App\Http\Services\PlayerService;
 use App\Models\PlayerActiveHandle;
@@ -102,7 +103,7 @@ class ApiPlayerController extends Controller
 
             # Check ladder exists
             $ladder = \App\Models\Ladder::where("abbreviation", '=', $request->ladderAbbrev)->first();
-            $ladderHistory = $ladder->currentHistory();
+            $ladderHistory = $ladder?->currentHistory();
             if ($ladder === null || $ladderHistory === null)
             {
                 return response()->json(["message" => "Ladder does not exist"], 400);
@@ -111,7 +112,7 @@ class ApiPlayerController extends Controller
             // check if they already created a new nick this month
             $recentPlayer = \App\Models\Player::where("user_id", $user->id)
                 ->where('ladder_id', $ladder->id)
-                ->whereBetween('created_at', [$ladderHistory->start, $ladderHistory->end])
+                ->whereBetween('created_at', [$ladderHistory->starts, $ladderHistory->ends])
                 ->count();
             if ($recentPlayer > 0)
             {
@@ -166,8 +167,6 @@ class ApiPlayerController extends Controller
                 return response()->json(["message" => "Ladder does not exist"], 400);
             }
 
-            $maxActivePlayersAllowed = $ladder->qmLadderRules->max_active_players;
-
             // Check request is linked to the auth'd user
             $player = \App\Models\Player::where("username", "=", $request->username)
                 ->where("ladder_id", "=", $ladder->id)
@@ -179,48 +178,17 @@ class ApiPlayerController extends Controller
                 return response()->json(["message" => "You do not own this username"], 400);
             }
 
-            $date = Carbon::now();
-            $startOfMonth = $date->startOfMonth()->toDateTimeString();
-            $endOfMonth = $date->endOfMonth()->toDateTimeString();
-
-            // Get the player thats being requested to change
-            $activeHandle = PlayerActiveHandle::getPlayerActiveHandle($player->id, $ladder->id, $startOfMonth, $endOfMonth);
-
-            // Get count of how many games this user has played
-            $hasActiveHandlesGamesPlayed = PlayerActiveHandle::getUserActiveHandleGamesPlayedCount($activeHandle, $startOfMonth, $endOfMonth);
-
-            // Allowed to remove the active handle if no games have been played yet
-            if ($activeHandle != null && $hasActiveHandlesGamesPlayed < 1)
+            $result = $this->playerService->toggleActiveHandle($player, $ladder);
+            switch ($result->status)
             {
-                $activeHandle->delete();
-
-                return response()->json(["message" => "Username deactivated"], 200);
-            }
-            else if ($activeHandle != null && $hasActiveHandlesGamesPlayed > 0)
-            {
-                $response = "Unable to deactivate username: $player->username because $player->username has played games this month already.";
-                return response()->json(["message" => $response], 400);
-            }
-            else
-            {
-                // Check if there are active handles within this month
-                $activeHandles = PlayerActiveHandle::getUserActiveHandles($user->id, $startOfMonth, $endOfMonth)->where('ladder_id', $ladder->id)->get();
-
-                //filter out any whose ladder_id does not match
-                $activeHandles = $activeHandles->filter(function ($tempHandle) use (&$ladder)
-                {
-                    return $tempHandle->ladder_id == $ladder->id && $tempHandle->player->ladder_id == $ladder->id;
-                });
-
-                if ($activeHandles->count() >= $maxActivePlayersAllowed)
-                {
-                    $response = "You already have an active username, deactivate that username to activate another. The maximum amount of active usernames at one time is $maxActivePlayersAllowed";
-                    return response()->json(["message" => $response], 400);
-                }
-
-                $activeHandle = PlayerActiveHandle::setPlayerActiveHandle($ladder->id, $player->id, $user->id);
-                $response = $player->username . ' is now active on the ladder. You can now play in Ranked Matches!';
-                return response()->json(["message" => $response], 200);
+                case PlayerActivationResult::DEACTIVATED:
+                    return response()->json(["message" => "Username deactivated"], 200);
+                case PlayerActivationResult::HAS_GAMES:
+                    return response()->json(["message" => "Unable to deactivate username: $player->username because $player->username has played games this month already."], 400);
+                case PlayerActivationResult::LIMIT_REACHED:
+                    return response()->json(["message" => "You already have an active username, deactivate that username to activate another. The maximum amount of active usernames at one time is $result->limit"], 400);
+                default: // ACTIVATED, ALREADY_ACTIVE
+                    return response()->json(["message" => $player->username . ' is now active on the ladder. You can now play in Ranked Matches!'], 200);
             }
         }
         catch (ValidationException $ex)

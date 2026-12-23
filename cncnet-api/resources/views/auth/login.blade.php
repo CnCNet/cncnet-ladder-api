@@ -7,12 +7,6 @@
         <x-slot name="description">
             Login to manage your ladder account below.
         </x-slot>
-
-        @if (!\Auth::user())
-            <div class="hero-btn-group">
-                <a class="btn btn-outline-secondary me-3 btn-lg" href="/auth/register">Register</a>
-            </div>
-        @endif
     </x-hero-with-video>
 @endsection
 
@@ -63,6 +57,10 @@
                                     @endforeach
                                 </ul>
                             </div>
+                        @endif
+
+                        @if (session('error'))
+                            <div class="alert alert-danger">{{ session('error') }}</div>
                         @endif
 
                         <div class="form-floating mb-3">

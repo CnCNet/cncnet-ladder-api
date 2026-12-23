@@ -99,3 +99,21 @@
 .btn-icon .icon {
     margin-left: 0.25rem;
 }
+
+.btn-danger,
+.btn-outline-danger {
+    --#{$prefix}btn-font-weight: 800;
+    --#{$prefix}btn-border-width: 2px;
+    --#{$prefix}btn-color: #{$danger};
+    --#{$prefix}btn-bg: transparent;
+    --#{$prefix}btn-border-color: #{$danger};
+    --#{$prefix}btn-hover-color: #fff;
+    --#{$prefix}btn-hover-bg: #{$color-danger-hover};
+    --#{$prefix}btn-hover-border-color: #{$color-danger-hover};
+    --#{$prefix}btn-active-color: #fff;
+    --#{$prefix}btn-active-bg: #{$color-danger-hover};
+    --#{$prefix}btn-active-border-color: #{$color-danger-hover};
+    --#{$prefix}btn-disabled-color: #{$danger};
+    --#{$prefix}btn-disabled-bg: transparent;
+    --#{$prefix}btn-disabled-border-color: #{$danger};
+}

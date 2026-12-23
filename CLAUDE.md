@@ -59,8 +59,13 @@ docker exec dev_cncnet_ladder_app php artisan test
 docker compose build
 
 # Clear config cache after deployment
-docker exec cncnet_ladder_app php artisan config:cache
+docker exec cncnet_ladder_app_prod php artisan config:cache
+
+# Run database migrations (the deploy workflow does not run them)
+docker exec cncnet_ladder_app_prod php artisan migrate --force
 ```
+
+Production container names are `cncnet_ladder_<service>${ENV_SUFFIX}` (see `docker-compose.yml`); on prod `ENV_SUFFIX=_prod`, e.g. `cncnet_ladder_app_prod`, `cncnet_ladder_scheduler_prod`.
 
 ## Architecture & Code Structure
 
@@ -384,6 +389,15 @@ cd cncnet-api && php artisan tinker
 ```
 
 This applies to: artisan, composer, tinker, migrations, queue commands, etc.
+
+## Pipeline commands
+Used by the /feature agents. All commands run inside the container.
+- Full tests: `docker exec dev_cncnet_ladder_app php artisan test`
+- Filtered:   `docker exec dev_cncnet_ladder_app php artisan test --filter=<Name>`
+- Syntax:     `docker exec dev_cncnet_ladder_app php -l <file>`
+- Lint/format/static analysis: none configured (no Pint, PHPStan or ESLint)
+- Container up? `docker ps --filter name=dev_cncnet_ladder_app`
+- PR base branch: `develop`
 
 ## Troubleshooting
 

@@ -2,14 +2,19 @@
 
 namespace App\Extensions\Qm\Matchup;
 
+use App\Http\Services\TeamMapTierUnlockService;
 use App\Models\Game;
+use App\Models\Ladder;
 use App\Models\QmQueueEntry;
 use App\Models\QmLadderRules;
+use App\Models\UserRating;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
 class TeamMatchupHandler extends BaseMatchupHandler
 {
+    /** Ladder ELO by user id. A handler lives for one matchmaking run. */
+    private array $ladderRatings = [];
 
     public function matchup(): void
     {
@@ -153,6 +158,14 @@ class TeamMatchupHandler extends BaseMatchupHandler
 
         Log::debug("  Map validation: {$mapCount} common maps available");
 
+        $allowedQmMaps = app(TeamMapTierUnlockService::class)->filterAllowedMaps($ladder, $players, $commonQmMaps);
+        if ($allowedQmMaps->isEmpty())
+        {
+            Log::info("  MATCH FAILED: No common maps left within the allowed map tiers");
+            Log::info("=== TeamMatchup END for {$playerInQueue} - NO MATCH ===\n");
+            return;
+        }
+
         // Add observers to the match if there is any (maximum of one observer per match)
         // Priority 1: observe_only players
         // Priority 2: play_and_observe players who were excluded from the match
@@ -207,7 +220,7 @@ class TeamMatchupHandler extends BaseMatchupHandler
         Log::info("  MATCH CREATED: All validations passed, creating match...");
 
         // Start the match with all other players and other observers if there is any
-        $qmMatch = $this->createTeamMatch($commonQmMaps, $teamAPlayers, $teamBPlayers, $observers, $stats);
+        $qmMatch = $this->createTeamMatch($allowedQmMaps, $teamAPlayers, $teamBPlayers, $observers, $stats);
 
         $mapName = $qmMatch->map->description ?? 'Unknown';
         Log::info("  Map selected: {$mapName}");
@@ -242,7 +255,9 @@ class TeamMatchupHandler extends BaseMatchupHandler
      * Attempt to find a valid 2v2 match for the given player.
      * Ensures that:
      * - The current player is always included in the match.
-     * - All players in the match are within each other's allowed point range.
+     * - All players in the match are within each other's allowed point range, or have both disabled the point filter.
+     * - Every pair with a restricted player is also within the ladder's restricted ELO range. Wait time and
+     *   the point filter setting do not affect this.
      * - The result is sorted by closeness in point range to improve match fairness.
      *
      * @param QmQueueEntry $currentQmQueueEntry
@@ -350,6 +365,73 @@ class TeamMatchupHandler extends BaseMatchupHandler
     }
 
     /**
+     * Whether both entries have the global "disable point filter" setting on.
+     * Missing relations count as the filter being on (not disabled).
+     */
+    private function bothDisabledPointFilter(QmQueueEntry $a, QmQueueEntry $b): bool
+    {
+        return (bool) $a->qmPlayer?->player?->user?->userSettings?->disabledPointFilter
+            && (bool) $b->qmPlayer?->player?->user?->userSettings?->disabledPointFilter;
+    }
+
+    private function isFlagged(QmQueueEntry $entry): bool
+    {
+        return $entry->qmPlayer?->player?->user?->userSettings?->isRanked2v2Locked() ?? false;
+    }
+
+    /**
+     * ELO used by the restricted range check. A restricted player with few rated games counts as at most
+     * the ladder's assumed ELO: they would otherwise start at the default, or far above it after a lucky win.
+     */
+    private function ladderRating(QmQueueEntry $entry, Ladder $ladder): int
+    {
+        $user = $entry->qmPlayer?->player?->user;
+        if ($user === null)
+        {
+            return UserRating::$DEFAULT_RATING;
+        }
+
+        if (!isset($this->ladderRatings[$user->id]))
+        {
+            $userRating = $user->getEffectiveUserRatingForLadder($ladder->id);
+            $rating = (int) $userRating->rating;
+
+            if ($this->isFlagged($entry) && $userRating->rated_games < QmLadderRules::RESTRICTED_MIN_RATED_GAMES)
+            {
+                $rating = min($rating, (int) $ladder->qmLadderRules->restricted_assumed_elo);
+            }
+
+            $this->ladderRatings[$user->id] = $rating;
+        }
+
+        return $this->ladderRatings[$user->id];
+    }
+
+    /**
+     * ELO gap if the pair breaks the ladder's restricted range, otherwise null.
+     */
+    private function restrictedRangeViolation(QmQueueEntry $a, QmQueueEntry $b, ?Ladder $ladder): ?int
+    {
+        $range = $ladder?->restrictedEloRange() ?? 0;
+        if ($range === 0 || (!$this->isFlagged($a) && !$this->isFlagged($b)))
+        {
+            return null;
+        }
+
+        $gap = abs($this->ladderRating($a, $ladder) - $this->ladderRating($b, $ladder));
+
+        return $gap > $range ? $gap : null;
+    }
+
+    private function logRestrictedRangeRejection(QmQueueEntry $a, QmQueueEntry $b, int $gap, Ladder $ladder): void
+    {
+        $nameA = $a->qmPlayer?->player?->username ?? 'Unknown';
+        $nameB = $b->qmPlayer?->player?->username ?? 'Unknown';
+
+        Log::debug("       - {$nameA} <-> {$nameB}: ELO gap {$gap} > {$ladder->restrictedEloRange()}, rejected (restricted ELO range)");
+    }
+
+    /**
      * Filter opponents that are within point range of the current player.
      *
      * @param QmQueueEntry $current
@@ -361,8 +443,8 @@ class TeamMatchupHandler extends BaseMatchupHandler
     {
         $pointsPerSecond = $rules->points_per_second;
         $maxPointsDifference = $rules->max_points_difference;
-        $currentPointFilter = $current->qmPlayer?->player?->user?->userSettings?->disabledPointFilter;
         $currentPlayer = $current->qmPlayer?->player?->username ?? 'Unknown';
+        $ladder = $current->ladderHistory?->ladder;
 
         $matchable = collect();
         $filtered = collect();
@@ -387,15 +469,23 @@ class TeamMatchupHandler extends BaseMatchupHandler
             $effectiveRange = $waitTimeBonus + $maxPointsDifference;
 
             $inNormalRange = $effectiveRange > $diff;
-            $inDisabledFilterRange = $currentPointFilter
-                && $opponent->qmPlayer?->player?->user?->userSettings?->disabledPointFilter
-                && $diff < 1000
-                && $current->points > 400
-                && $opponent->points > 400;
+            $bothDisabledFilter = $this->bothDisabledPointFilter($current, $opponent);
 
-            if ($inNormalRange || $inDisabledFilterRange)
+            if ($inNormalRange || $bothDisabledFilter)
             {
+                $gap = $this->restrictedRangeViolation($current, $opponent, $ladder);
+                if ($gap !== null)
+                {
+                    $this->logRestrictedRangeRejection($current, $opponent, $gap, $ladder);
+                    continue;
+                }
+
                 $matchable->push($opponent);
+
+                if (!$inNormalRange)
+                {
+                    Log::debug("       + {$opponentName} ({$opponent->points} pts): Δ{$diff} outside {$effectiveRange} range, passed (both disabled point filter)");
+                }
             }
             else
             {
@@ -431,6 +521,8 @@ class TeamMatchupHandler extends BaseMatchupHandler
         $pointsPerSecond = $rules->points_per_second;
         $maxPointsDifference = $rules->max_points_difference;
         $comparisonResults = [];
+        // The first entry is the current player, so no opponent's history is lazy loaded.
+        $ladder = $players->first()?->ladderHistory?->ladder;
 
         foreach ($players as $i => $p1)
         {
@@ -445,13 +537,15 @@ class TeamMatchupHandler extends BaseMatchupHandler
                 $passesNormalRange = ($waitTimeBonusP1 + $maxPointsDifference >= $diff)
                     || ($waitTimeBonusP2 + $maxPointsDifference >= $diff);
 
-                $passesDisabledFilter = $p1->qmPlayer?->player?->user?->userSettings?->disabledPointFilter
-                    && $p2->qmPlayer?->player?->user?->userSettings?->disabledPointFilter
-                    && $diff < 1000
-                    && $p1->points > 400
-                    && $p2->points > 400;
+                $passesDisabledFilter = $this->bothDisabledPointFilter($p1, $p2);
 
                 $pass = $passesNormalRange || $passesDisabledFilter;
+
+                if ($pass && ($gap = $this->restrictedRangeViolation($p1, $p2, $ladder)) !== null)
+                {
+                    $this->logRestrictedRangeRejection($p1, $p2, $gap, $ladder);
+                    $pass = false;
+                }
 
                 $comparisonResults[] = [
                     'p1' => $p1->qmPlayer?->player?->username ?? 'Unknown',
@@ -461,7 +555,8 @@ class TeamMatchupHandler extends BaseMatchupHandler
                     'diff' => $diff,
                     'wait1' => $p1->secondsinQueue(),
                     'wait2' => $p2->secondsinQueue(),
-                    'pass' => $pass
+                    'pass' => $pass,
+                    'bypass' => !$passesNormalRange && $passesDisabledFilter
                 ];
 
                 if (!$pass)
@@ -500,15 +595,18 @@ class TeamMatchupHandler extends BaseMatchupHandler
                 ? " | Wait: {$result['wait1']}s/{$result['wait2']}s"
                 : "";
 
+            $bypassInfo = !empty($result['bypass']) ? " | both disabled point filter" : "";
+
             Log::debug(sprintf(
-                "     %s %-15s (%4d) <-> %-15s (%4d) | Delta %4d%s",
+                "     %s %-15s (%4d) <-> %-15s (%4d) | Delta %4d%s%s",
                 $status,
                 $result['p1'],
                 $result['points1'],
                 $result['p2'],
                 $result['points2'],
                 $result['diff'],
-                $waitInfo
+                $waitInfo,
+                $bypassInfo
             ));
         }
 

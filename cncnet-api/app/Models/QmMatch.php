@@ -20,6 +20,12 @@ class QmMatch extends Model
         'stats_match_ranking',
     ];
 
+    protected $casts = [
+        'roster' => 'array',
+    ];
+
+    protected $hidden = ['roster'];
+
     public function players()
     {
         return $this->hasMany(QmMatchPlayer::class);

@@ -23,7 +23,13 @@ Route::get('/ranking', [\App\Http\Controllers\RankingController::class, 'getInde
 Route::get('/news', [\App\Http\Controllers\NewsController::class, 'getNews']);
 Route::get('/news/{slug}', [\App\Http\Controllers\NewsController::class, 'getNewsBySlug']);
 // Route::get("/stats", "SiteController@getStats");
-Route::get('/canceledMatches/{ladderAbbreviation}', [\App\Http\Controllers\LadderController::class, 'getCanceledMatches']);
+Route::get('/canceledMatches/{ladderAbbreviation}', [\App\Http\Controllers\LadderController::class, 'getCanceledMatches'])
+    ->middleware('cache.short.public');
+
+# Ladder event dashboards (precomputed payload; 60s public cache)
+Route::get('/events/{slug}', [\App\Http\Controllers\EventController::class, 'show'])
+    ->where('slug', '[a-z0-9-]+')
+    ->middleware('cache.short.public');
 
 # Replay downloads. Deliberately outside the 'cache.public' ladder group below - these responses
 # are permission-dependent and must never be served from a shared cache.
@@ -82,6 +88,22 @@ Route::group(['prefix' => 'auth'], function ()
     Route::get('/logout', [\App\Http\Controllers\Auth\LoginController::class, 'logout']);
 });
 
+# Ladder event admin. event.ladder resolves {slug} to the event's ladder id for restrict:canAdminLadder.
+Route::group([
+    'prefix' => 'admin/events/{slug}',
+    'where' => ['slug' => '[a-z0-9-]+'],
+    'middleware' => ['auth', 'event.ladder', 'restrict:canAdminLadder'],
+], function ()
+{
+    Route::get('/', [\App\Http\Controllers\Admin\EventAdminController::class, 'show'])->name('admin.events.show');
+    Route::post('groups', [\App\Http\Controllers\Admin\EventAdminController::class, 'updateGroups']);
+    Route::post('results', [\App\Http\Controllers\Admin\EventAdminController::class, 'saveResult']);
+    Route::delete('results/{awardKey}/{kind}', [\App\Http\Controllers\Admin\EventAdminController::class, 'clearResult']);
+    Route::post('recompute', [\App\Http\Controllers\Admin\EventAdminController::class, 'recompute']);
+    Route::post('finalise', [\App\Http\Controllers\Admin\EventAdminController::class, 'finalise']);
+    Route::post('unfinalise', [\App\Http\Controllers\Admin\EventAdminController::class, 'unfinalise']);
+});
+
 Route::group(['prefix' => 'admin'], function ()
 {
 
@@ -111,6 +133,7 @@ Route::group(['prefix' => 'admin'], function ()
             Route::get('users/chatbans', [\App\Http\Controllers\AdminController::class, 'getChatBannedUsers']);
             Route::get('users/edit/{userId}', [\App\Http\Controllers\AdminController::class, 'getEditUser'])->name('admin.edit-user');
             Route::post('users/edit/{userId}', [\App\Http\Controllers\AdminController::class, 'updateUser']);
+            Route::post('users/edit/{userId}/anonymize', [\App\Http\Controllers\AdminController::class, 'anonymizeUser'])->name('admin.users.anonymize');
             Route::post('users/tier/update', [\App\Http\Controllers\AdminController::class, 'updateUserLadderTier']);
             Route::post('users/duplicates/confirm', [\App\Http\Controllers\AdminController::class, 'confirmDuplicate'])->name('users.duplicate.confirm');
             Route::post('users/duplicates/unlink', [\App\Http\Controllers\AdminController::class, 'unlinkDuplicate'])->name('users.duplicate.unlink');
@@ -126,7 +149,14 @@ Route::group(['prefix' => 'admin'], function ()
 
             Route::get('clans', [\App\Http\Controllers\AdminController::class, 'getManageClansIndex']);
             Route::post('clans', [\App\Http\Controllers\AdminController::class, 'updateClan']);
+
+            Route::get('chat-filter', [\App\Http\Controllers\Admin\ChatFlagController::class, 'getFilter'])->name('admin.chat-filter');
+            Route::post('chat-filter', [\App\Http\Controllers\Admin\ChatFlagController::class, 'saveFilter']);
         });
+
+        // Ladder moderators see their own ladders' flags; the controller narrows it.
+        Route::get('chat-flags', [\App\Http\Controllers\Admin\ChatFlagController::class, 'getFlags'])->name('admin.chat-flags');
+        Route::post('chat-flags/{gameId}', [\App\Http\Controllers\Admin\ChatFlagController::class, 'reviewFlags'])->name('admin.chat-flags.review');
 
         Route::group(['prefix' => 'news', 'middleware' => ['restrict:adminRequired', 'restrict:isNewsAdmin']], function ()
         {
@@ -245,4 +275,6 @@ Route::group(['prefix' => 'account', 'middleware' => 'auth'], function ()
     Route::get('/verify/{verify_token}', [\App\Http\Controllers\AccountController::class, 'verifyEmail']);
     Route::get('/settings', [\App\Http\Controllers\AccountController::class, 'getUserSettings']);
     Route::post('/settings', [\App\Http\Controllers\AccountController::class, 'updateUserSettings']);
+    Route::post('/deletion', [\App\Http\Controllers\AccountController::class, 'requestDeletion']);
+    Route::post('/deletion/cancel', [\App\Http\Controllers\AccountController::class, 'cancelDeletion']);
 });

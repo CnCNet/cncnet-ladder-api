@@ -25,12 +25,12 @@ class Player extends Model
 
         if ($history == null)
         {
-            $result = $this->playerGames()->where('won', true)->count();
+            $result = $this->playerGames()->where('player_game_reports.spectator', false)->where('won', true)->count();
         }
         else
         {
             // use points > 0, not won=true, because if a game DC'd 'won' might still be false
-            $result = $this->playerGames()->where('points', '>', 0)->where('ladder_history_id', $history->id)->count();
+            $result = $this->playerGames()->where('player_game_reports.spectator', false)->where('points', '>', 0)->where('ladder_history_id', $history->id)->count();
         }
         return $result;
     }
@@ -95,13 +95,26 @@ class Player extends Model
 
         if ($history == null)
         {
-            $result = $this->playerGames()->count();
+            $result = $this->playerGames()->where('player_game_reports.spectator', false)->count();
         }
         else
         {
-            $result = $this->playerGames()->where('ladder_history_id', $history->id)->count();
+            $result = $this->playerGames()->where('player_game_reports.spectator', false)->where('ladder_history_id', $history->id)->count();
         }
         return $result;
+    }
+
+    /**
+     * Games that count towards a player's record: non-spectator, valid best reports, excluding washed/drawn games.
+     * Unlike totalGames(), which point calculation relies on, draws are not counted.
+     */
+    public function gamesExcludingDraws($history)
+    {
+        return $this->playerGames()
+            ->where('player_game_reports.spectator', false)
+            ->where('player_game_reports.draw', false)
+            ->where('ladder_history_id', $history->id)
+            ->count();
     }
 
     public function totalGames24Hours($history)
@@ -113,6 +126,7 @@ class Player extends Model
         return $this->playerGames()
             ->where("ladder_history_id", $history->id)
             ->where('player_game_reports.spectator', false)
+            ->where('player_game_reports.draw', false)
             ->whereBetween("game_reports.created_at", [$start, $end])
             ->count();
     }
@@ -136,6 +150,7 @@ class Player extends Model
     {
         $queryResults = $this->playerGames()
             ->where("ladder_history_id", $history->id)
+            ->where('player_game_reports.spectator', false)
             ->orderBy("created_at", "DESC")
             ->limit(5)
             ->get();
@@ -311,6 +326,12 @@ class Player extends Model
     public function alerts()
     {
         return $this->hasMany(PlayerAlert::class)->where('expires_at', '>', Carbon::now());
+    }
+
+    /** Alerts written by moderators: system-created (automated) alerts left out. */
+    public function moderatorAlerts()
+    {
+        return $this->alerts()->where('automated', false);
     }
 
 

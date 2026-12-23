@@ -60,6 +60,9 @@
                         12 Hour
                         Cooldown</a>
                     <a class="btn btn-sm btn-danger mb-2"
+                        href="/admin/moderate/{{ $player->ladder->id }}/player/{{ $player->id }}/newban/{{ \App\Models\Ban::BAN24H }}">
+                        24 Hour Ban</a>
+                    <a class="btn btn-sm btn-danger mb-2"
                         href="/admin/moderate/{{ $player->ladder->id }}/player/{{ $player->id }}/newban/{{ \App\Models\Ban::BAN48H }}">
                         48 Hour Ban</a>
                     <a class="btn btn-sm btn-danger mb-2"
@@ -107,7 +110,7 @@
                     <div class="col-md-6 col-md-offset-2 player-box player-card" style="margin-bottom: 8px">
                         <p style="color: #fff">Player Alerts</p>
                         <select id="alertList" class="form-control" size="4">
-                            @foreach ($player->alerts as $alert)
+                            @foreach ($player->moderatorAlerts as $alert)
                                 <option value="{{ $alert->id }}">{{ $alert->message }}</option>
                             @endforeach
                             <option value="new">&lt;new></option>
@@ -239,7 +242,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-datepicker/1.9.0/js/bootstrap-datepicker.min.js"></script>
     <script type="text/javascript">
         let playerAlerts = {
-            @foreach ($player->alerts as $alert)
+            @foreach ($player->moderatorAlerts as $alert)
                 "{{ $alert->id }}": {
                     "id": "{{ $alert->id }}",
                     "message": {!! json_encode($alert->message) !!},

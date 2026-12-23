@@ -63,7 +63,7 @@ class UpdatePlayerCache extends Command
             $pc->card = $player->card_id;
             $pc->points = $player->points($history);
             $pc->wins = $player->wins($history);
-            $pc->games = $player->totalGames($history);
+            $pc->games = $player->gamesExcludingDraws($history);
 
             $v = $player->sideUsage($history)->first();
             $pc->side = $v !== null ? $v->sid : null;

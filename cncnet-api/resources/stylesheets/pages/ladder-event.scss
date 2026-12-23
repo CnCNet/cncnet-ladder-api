@@ -1,0 +1,205 @@
+// Event page (events/show.blade.php)
+
+// Prize badge on award cards: same look as .btn-secondary ("Popular Times" etc.)
+// so it stays readable; the old badge bg-success put white text on neon green.
+.ladder-event .prize-badge
+{
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-shrink: 0;
+    background: #00ffd007;
+    border: 2px solid $secondary;
+    border-radius: $btn-border-radius;
+    color: $secondary;
+    font-size: 0.85rem;
+    font-weight: 800;
+    line-height: 1;
+    padding: 0.35rem 0.6rem;
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+
+    .material-symbols-outlined
+    {
+        font-size: 1.05rem;
+    }
+}
+
+// Status pill: same look as the navbar LIVE badge (.navbar .live-count-badge),
+// without its superscript offset; inline-flex so it sits next to card tags.
+.ladder-event .event-status-badge
+{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    min-width: 30px;
+    height: 20px;
+    background: #00ab1e;
+    color: white;
+    font-weight: 800;
+    border-radius: 11px;
+    font-size: 10px;
+    text-align: center;
+    text-transform: uppercase;
+    white-space: nowrap;
+
+    // longer labels ("Awaiting final results") grow instead of overflowing 30px
+    &.is-upcoming,
+    &.is-pending,
+    &.is-final
+    {
+        padding: 0 0.55rem;
+    }
+
+    &.is-upcoming { background: #141414; color: #b1b1b1; } // .badge-secondary
+    &.is-pending  { background: $tertiary; color: #000; }
+    &.is-final    { background: $primary;  color: #000; }
+}
+
+// Info tags ("community vote", "selected by …", "estimated*"):
+// same look as .btn-outline-primary ("Ladder Account Settings"), scaled down.
+.ladder-event .event-tag
+{
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    background: transparent;
+    border: 2px solid $primary;
+    border-radius: $btn-border-radius;
+    color: $primary;
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1;
+    padding: 0.3rem 0.55rem;
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+
+    &[data-bs-toggle]
+    {
+        cursor: help;
+    }
+}
+
+// Award cards: checkerboard of the table's stripe colour and the page background,
+// so neighbouring cards are easy to tell apart. The pattern is per breakpoint
+// because the grid is col-12 / col-md-6 / col-xl-4: with an odd column count,
+// odd/even already gives a checkerboard; with 2 columns it would give stripes.
+$event-card-stripe: #2c3034; // .table-dark.table-striped odd-row colour
+
+// Bootstrap's card styles aren't imported (base/_bootstrap.scss), so .card has no border
+// width or padding of its own: border-secondary alone only sets a colour nobody sees.
+.ladder-event .event-award-card
+{
+    background-color: transparent;
+    border: 1px solid $secondary;
+    border-radius: 0.375rem;
+
+    .card-body
+    {
+        padding: 1rem;
+    }
+}
+
+.ladder-event .event-award-grid > :nth-child(odd) .event-award-card
+{
+    background-color: $event-card-stripe;
+}
+
+@media (min-width: 768px) and (max-width: 1199.98px)
+{
+    .ladder-event .event-award-grid > :nth-child(odd) .event-award-card
+    {
+        background-color: transparent;
+    }
+
+    .ladder-event .event-award-grid > :nth-child(4n+1) .event-award-card,
+    .ladder-event .event-award-grid > :nth-child(4n+4) .event-award-card
+    {
+        background-color: $event-card-stripe;
+    }
+}
+
+// Tabs (Standings & awards / Projected winnings / Full prize list):
+// underline style, white like the site's primary buttons.
+.ladder-event .event-tabs
+{
+    gap: 0.25rem;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    border-bottom: 1px solid #495057;
+
+    .nav-link
+    {
+        flex: none;
+        min-height: 44px;
+        padding: 0 1.1rem;
+        margin-bottom: -1px;
+        background: transparent;
+        border: 0;
+        border-bottom: 3px solid transparent;
+        border-radius: 0;
+        color: rgba(222, 226, 230, 0.75);
+        font-weight: 800;
+        white-space: nowrap;
+
+        &:hover
+        {
+            color: #fff;
+        }
+
+        &.active
+        {
+            color: #fff;
+            border-bottom-color: #fff;
+        }
+    }
+}
+
+// Projected winnings: summary boxes with the same green edge as the award cards
+.ladder-event .event-total
+{
+    height: 100%;
+    padding: 1rem;
+    border: 1px solid $secondary;
+    border-radius: 0.375rem;
+
+    b
+    {
+        display: block;
+        font-size: clamp(1.6rem, 4vw, 2.2rem);
+        line-height: 1.1;
+    }
+
+    span
+    {
+        font-size: 0.875rem;
+        color: rgba(222, 226, 230, 0.75);
+    }
+}
+
+// One tag per award a player is projected to win; tags wrap onto extra lines
+.ladder-event .event-award-chip
+{
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.15rem 0.45rem;
+    border: 1px solid #6c757d;
+    border-radius: 5px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    white-space: nowrap;
+
+    em
+    {
+        font-style: normal;
+        color: $secondary;
+    }
+
+    &.is-tied
+    {
+        border-style: dashed;
+        cursor: help;
+    }
+}

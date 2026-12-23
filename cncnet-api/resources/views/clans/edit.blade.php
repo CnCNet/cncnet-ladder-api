@@ -219,7 +219,7 @@
                                     <div>
                                         <h4>Ladder Avatar</h4>
                                         <p>
-                                            <strong>Recommended dimensions are 300x300. Max file size: 1mb.<br /> File
+                                            <strong>Recommended dimensions are 300x300. Max file size: {{ $avatarMaxKb / 1000 }} MB.<br /> File
                                                 types allowed: jpg, png, gif
                                             </strong>
                                         </p>

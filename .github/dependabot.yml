@@ -1,0 +1,47 @@
+# Dependabot version updates.
+# PRs target develop (not main) because every push to main deploys to production.
+# Note: target-branch only applies to version updates. Security-update PRs always
+# target the repository's default branch.
+version: 2
+updates:
+  - package-ecosystem: "composer"
+    directory: "/cncnet-api"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "Build(deps)"
+    groups:
+      composer-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "npm"
+    directory: "/cncnet-api"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "Build(deps)"
+    groups:
+      npm-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "Build(deps)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
