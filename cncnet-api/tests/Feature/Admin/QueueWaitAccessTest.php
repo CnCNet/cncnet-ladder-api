@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Models\GameChatFlag;
 use App\Models\Ladder;
 use App\Models\LadderAdmin;
+use App\Models\QmQueueSession;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -108,6 +109,31 @@ class QueueWaitAccessTest extends TestCase
         $this->actingAs($this->staff())->get('/admin/queue-wait')
             ->assertRedirect("/admin/queue-wait/{$this->x->id}");
         $this->actingAs($this->userWithRole('mod', $this->y, 'moderator'))->get('/admin/queue-wait')
+            ->assertRedirect("/admin/queue-wait/{$this->y->id}");
+    }
+
+    public function test_opening_without_a_ladder_redirects_to_the_most_active_allowed_one(): void
+    {
+        $busiest = Ladder::factory()->create(['name' => 'Mike ladder']);
+        foreach ([[$busiest, 3], [$this->y, 1]] as [$ladder, $sessions])
+        {
+            for ($i = 0; $i < $sessions; $i++)
+            {
+                QmQueueSession::create(['ladder_id' => $ladder->id, 'player_id' => 1, 'user_id' => 1, 'joined_at' => now()]);
+            }
+        }
+        $moderator = $this->userWithRole('mod', $this->x, 'moderator');
+        $role = new LadderAdmin();
+        $role->user_id = $moderator->id;
+        $role->ladder_id = $this->y->id;
+        $role->moderator = true;
+        $role->admin = false;
+        $role->tester = false;
+        $role->save();
+
+        $this->actingAs($this->staff())->get('/admin/queue-wait')
+            ->assertRedirect("/admin/queue-wait/{$busiest->id}");
+        $this->actingAs($moderator)->get('/admin/queue-wait')
             ->assertRedirect("/admin/queue-wait/{$this->y->id}");
     }
 

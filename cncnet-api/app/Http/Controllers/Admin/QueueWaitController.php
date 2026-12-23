@@ -56,7 +56,7 @@ class QueueWaitController extends Controller
         ]);
     }
 
-    /** The ladders the user may see, by name. */
+    /** The ladders the user may see, most active first. */
     private function allowedLadders()
     {
         $ladderIds = Auth::user()->moderatedLadderIds();
@@ -65,10 +65,13 @@ class QueueWaitController extends Controller
             abort(401);
         }
 
-        return Ladder::query()
+        $ladders = Ladder::query()
             ->when($ladderIds !== null, fn ($q) => $q->whereIn('id', $ladderIds))
             ->orderBy('name')
+            ->orderBy('id')
             ->get();
+
+        return $this->stats->sortByActivity($ladders);
     }
 
     private function ladderFor(int $ladderId): Ladder

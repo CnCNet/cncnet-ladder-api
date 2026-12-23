@@ -23,6 +23,7 @@ class QueueWaitStatsService
     private const PER_PAGE = 25;
     private const CACHE_SECONDS = 60;
     private const MATCHED_SOON_MINUTES = 10;
+    private const ACTIVITY_DAYS = 7;
 
     /**
      * Period figures. Cached without player names, which are added afterwards so a renamed player
@@ -46,6 +47,27 @@ class QueueWaitStatsService
         }
 
         return $summary;
+    }
+
+    /**
+     * Most active ladder first, whatever period the page shows. The sort is stable, so ladders with
+     * equal or no activity keep the order they were given in.
+     */
+    public function sortByActivity(Collection $ladders): Collection
+    {
+        // one result for every user, so it holds all ladders
+        $activity = Cache::remember('queue-wait:activity', self::CACHE_SECONDS, fn () => QmQueueSession::query()
+            ->where('joined_at', '>=', now()->subDays(self::ACTIVITY_DAYS))
+            ->where('is_observer', false)
+            // the null check keeps open sessions, which "!=" alone would drop
+            ->where(fn ($q) => $q->whereNull('outcome')->orWhere('outcome', '!=', QmQueueSession::REFUSED))
+            ->select('ladder_id', DB::raw('COUNT(*) AS total'))
+            ->groupBy('ladder_id')
+            ->toBase()
+            ->pluck('total', 'ladder_id')
+            ->all());
+
+        return $ladders->sortByDesc(fn (Ladder $ladder) => (int) ($activity[$ladder->id] ?? 0))->values();
     }
 
     /** Open sessions that still have a queue entry, longest wait first. Never cached. */

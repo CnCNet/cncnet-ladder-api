@@ -219,6 +219,87 @@ class QueueWaitStatsServiceTest extends TestCase
         $this->assertNull($hours[15]['median']);
     }
 
+    private function namedLadders(string ...$names): array
+    {
+        return array_map(fn ($name) => Ladder::factory()->create(['name' => $name]), $names);
+    }
+
+    private function joined(Ladder $ladder, int $count = 1, array $attributes = []): void
+    {
+        for ($i = 0; $i < $count; $i++)
+        {
+            $this->makeSession($attributes + ['ladder_id' => $ladder->id]);
+        }
+    }
+
+    /** Names in activity order, given the ladders in name order as the controller loads them. */
+    private function sortedNames(array $ladders): array
+    {
+        $byName = collect($ladders)->sortBy('name')->values();
+
+        return app(QueueWaitStatsService::class)->sortByActivity($byName)->pluck('name')->all();
+    }
+
+    public function test_ladders_are_sorted_by_sessions_joined_in_the_last_7_days(): void
+    {
+        $ladders = $this->namedLadders('Alpha', 'Bravo', 'Charlie');
+        [, $bravo, $charlie] = $ladders;
+        $this->joined($bravo, 1);
+        $this->joined($charlie, 3, ['ended_at' => now()->subDays(6)]);
+
+        $this->assertSame(['Charlie', 'Bravo', 'Alpha'], $this->sortedNames($ladders));
+    }
+
+    public function test_ladders_with_equal_or_no_activity_are_sorted_by_name(): void
+    {
+        $ladders = $this->namedLadders('Echo', 'Delta', 'Charlie', 'Bravo', 'Alpha');
+        [, $delta, $charlie, $bravo] = $ladders;
+        $this->joined($charlie, 3);
+        $this->joined($delta);
+        $this->joined($bravo);
+
+        $this->assertSame(['Charlie', 'Bravo', 'Delta', 'Alpha', 'Echo'], $this->sortedNames($ladders));
+    }
+
+    public function test_observer_refused_and_older_sessions_do_not_count_as_activity(): void
+    {
+        $ladders = $this->namedLadders('Alpha', 'Bravo');
+        [$alpha, $bravo] = $ladders;
+        $this->joined($alpha);
+        $this->joined($bravo, 5, ['is_observer' => true]);
+        $this->joined($bravo, 5, ['outcome' => 'refused']);
+        $this->joined($bravo, 5, ['ended_at' => now()->subDays(8)]);
+
+        $this->assertSame(['Alpha', 'Bravo'], $this->sortedNames($ladders));
+    }
+
+    public function test_open_sessions_count_as_activity(): void
+    {
+        $ladders = $this->namedLadders('Alpha', 'Bravo');
+        [$alpha, $bravo] = $ladders;
+        $this->joined($alpha);
+        $this->joined($bravo, 2, ['ended_at' => null]);
+
+        $this->assertSame(['Bravo', 'Alpha'], $this->sortedNames($ladders));
+    }
+
+    public function test_activity_is_read_once_for_all_users_within_60_seconds(): void
+    {
+        $ladders = $this->namedLadders('Alpha', 'Bravo', 'Charlie');
+        [, $bravo, $charlie] = $ladders;
+        $this->joined($charlie, 2);
+        $this->joined($bravo);
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        // all ladders for site staff, then only a moderator's own
+        $this->assertSame(['Charlie', 'Bravo', 'Alpha'], $this->sortedNames($ladders));
+        $this->assertSame(['Bravo', 'Alpha'], $this->sortedNames([$ladders[0], $bravo]));
+
+        $this->assertCount(1, DB::getQueryLog());
+        DB::disableQueryLog();
+    }
+
     public function test_ladder_without_sessions_has_no_figures(): void
     {
         $this->twoVsTwo();

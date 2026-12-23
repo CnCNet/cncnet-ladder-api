@@ -4,7 +4,10 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Ladder;
 use App\Models\LadderAdmin;
+use App\Models\LadderHistory;
+use App\Models\Map;
 use App\Models\Player;
+use App\Models\QmMap;
 use App\Models\QmQueueSession;
 use App\Models\User;
 use Carbon\Carbon;
@@ -315,6 +318,140 @@ class QueueWaitPageTest extends TestCase
             $this->actingAs($this->staff->fresh())->get("/admin/queue-wait/{$this->ladder->id}")->assertOk();
             $queries = count(DB::getQueryLog());
             DB::disableQueryLog();
+
+            return $queries;
+        };
+
+        // the first request also pays for one-off lookups
+        $count(1);
+
+        $this->assertSame($count(2), $count(25));
+    }
+
+    /** Names in the ladder selector, in the order shown. */
+    private function selectorNames(string $html): array
+    {
+        preg_match('/<select[^>]*aria-label="Ladder".*?<\/select>/s', $html, $select);
+        preg_match_all('/<option[^>]*>([^<]*)<\/option>/', $select[0], $options);
+
+        return $options[1];
+    }
+
+    public function test_selector_lists_the_most_active_ladder_first_for_every_period(): void
+    {
+        $this->makeLadder('Bravo ladder');
+        $charlie = $this->makeLadder('Charlie ladder');
+        $delta = $this->makeLadder('Delta ladder');
+        // Charlie is busiest over 7 days, though Delta has the most in the last 24 hours
+        for ($i = 0; $i < 3; $i++)
+        {
+            $this->makeSession(['ladder_id' => $charlie->id, 'ended_at' => now()->subDays(3)]);
+        }
+        $this->makeSession(['ladder_id' => $delta->id]);
+
+        foreach (['', '?period=24h', '?period=7d', '?period=30d'] as $period)
+        {
+            $this->assertSame(
+                ['Charlie ladder', 'Delta ladder', 'Alpha ladder', 'Bravo ladder'],
+                $this->selectorNames($this->page($period)->getContent()),
+                $period
+            );
+        }
+    }
+
+    public function test_moderator_selector_is_sorted_and_lists_only_their_ladders(): void
+    {
+        $busy = $this->makeLadder('Mike ladder');
+        $hidden = $this->makeLadder('Hidden ladder');
+        $this->makeSession(['ladder_id' => $busy->id]);
+        for ($i = 0; $i < 3; $i++)
+        {
+            $this->makeSession(['ladder_id' => $hidden->id]);
+        }
+        $user = $this->makeUser('mod');
+        foreach ([$this->ladder, $busy] as $ladder)
+        {
+            $ladderAdmin = new LadderAdmin();
+            $ladderAdmin->user_id = $user->id;
+            $ladderAdmin->ladder_id = $ladder->id;
+            $ladderAdmin->moderator = true;
+            $ladderAdmin->admin = false;
+            $ladderAdmin->tester = false;
+            $ladderAdmin->save();
+        }
+        Cache::flush();
+
+        $html = $this->actingAs($user)->get("/admin/queue-wait/{$this->ladder->id}")->assertOk()->getContent();
+
+        $this->assertSame(['Mike ladder', 'Alpha ladder'], $this->selectorNames($html));
+    }
+
+    /** A matched session backed by real match, game and map rows. */
+    private function makeRecordedMatch(LadderHistory $history, string $mapName): int
+    {
+        $ladderId = $history->ladder_id;
+        $map = Map::factory()->create(['ladder_id' => $ladderId, 'spawn_count' => 2, 'filename' => 'test.map']);
+        $qmMap = QmMap::factory()->create([
+            'ladder_id' => $ladderId,
+            'map_pool_id' => 1,
+            'map_id' => $map->id,
+            'description' => $mapName,
+            'valid' => 1,
+            'bit_idx' => 0,
+            'spawn_order' => '0,0',
+            'allowed_sides' => '0',
+        ]);
+        $gameId = DB::table('games')->insertGetId(['ladder_history_id' => $history->id]);
+        $matchId = DB::table('qm_matches')->insertGetId([
+            'ladder_id' => $ladderId,
+            'qm_map_id' => $qmMap->id,
+            'game_id' => $gameId,
+            'seed' => 1,
+            'tier' => 1,
+        ]);
+        $this->makeSession(['ladder_id' => $ladderId, 'qm_match_id' => $matchId]);
+
+        return $gameId;
+    }
+
+    private function history(Ladder $ladder): LadderHistory
+    {
+        return LadderHistory::factory()->create([
+            'ladder_id' => $ladder->id,
+            'starts' => now()->startOfMonth(),
+            'ends' => now()->endOfMonth(),
+        ]);
+    }
+
+    public function test_recent_match_shows_the_game_link_and_map_name(): void
+    {
+        $history = $this->history($this->ladder);
+        $gameId = $this->makeRecordedMatch($history, 'Frozen Crossing');
+
+        $matches = $this->section($this->page()->getContent(), 'Recent matches');
+
+        $this->assertStringContainsString("href=\"/ladder/{$history->short}/{$this->ladder->abbreviation}/games/{$gameId}\"", $matches);
+        $this->assertStringContainsString('Frozen Crossing', $matches);
+    }
+
+    public function test_query_count_is_the_same_for_2_and_25_matches_with_games_and_maps(): void
+    {
+        $count = function (int $matches): int
+        {
+            $this->ladder = $this->makeLadder("Ladder with {$matches} matches");
+            $history = $this->history($this->ladder);
+            for ($i = 0; $i < $matches; $i++)
+            {
+                $this->makeRecordedMatch($history, "Map {$i}");
+            }
+
+            Cache::flush();
+            DB::enableQueryLog();
+            DB::flushQueryLog();
+            $html = $this->actingAs($this->staff->fresh())->get("/admin/queue-wait/{$this->ladder->id}")->assertOk()->getContent();
+            $queries = count(DB::getQueryLog());
+            DB::disableQueryLog();
+            $this->assertSame($matches, substr_count($this->section($html, 'Recent matches'), '/games/'));
 
             return $queries;
         };
