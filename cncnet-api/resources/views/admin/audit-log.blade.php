@@ -118,6 +118,6 @@
             @endforelse
         </tbody>
     </table>
-    {{ $activities->withQueryString()->links() }}
+    @include('components.pagination.paginate', ['paginator' => $activities->appends(request()->query())])
 </div>
 @endsection

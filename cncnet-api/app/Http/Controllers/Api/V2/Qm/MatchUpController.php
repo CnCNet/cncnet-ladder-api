@@ -10,6 +10,7 @@ use App\Http\Services\PlayerService;
 use App\Http\Services\QmCanceledMatchService;
 use App\Http\Services\QuickMatchService;
 use App\Http\Services\QuickMatchSpawnService;
+use App\Http\Services\TeamMapTierUnlockService;
 use App\Jobs\Qm\FindOpponentJob;
 use App\Models\Game;
 use App\Models\IpAddress;
@@ -65,7 +66,7 @@ class MatchUpController
         }
 
         // failsafe, is user allowed to match on 2v2 ladder
-        if ($ladder->ladder_type == Ladder::TWO_VS_TWO && !$user->userSettings->allow_2v2_ladders)
+        if ($ladder->isRanked2v2LockedFor($user))
         {
             return $this->quickMatchService->onFatalError(
                 "Ranked 2v2 isn't unlocked for " . $playerName . " yet. We recommend practicing in unranked 2v2 first. Once you've improved, ask an admin to review your access on Discord."
@@ -282,6 +283,9 @@ class MatchUpController
                     'Side (' . $request->side . ') is not allowed'
                 );
             }
+
+            // New queue session: tell team ladder players about the map tier lock (picked up by checkForAlerts below)
+            app(TeamMapTierUnlockService::class)->notifyOnQueueStart($ladder, $player, (bool) $qmPlayer->is_observer);
         }
 
         // Important check, sent from qm client
@@ -353,6 +357,16 @@ class MatchUpController
         // If no match has been found already, then queue up to match an opponent
         if (!isset($qmPlayer->qm_match_id))
         {
+            // No queue entry yet means the player is joining the queue now, not polling.
+            if (!isset($qmPlayer->qEntry))
+            {
+                $restrictedAlert = $this->quickMatchService->restrictedRangeAlert($ladder, $player, $qmPlayer);
+                if ($restrictedAlert !== null)
+                {
+                    $alert = ($alert ?? '') . $restrictedAlert;
+                }
+            }
+
             $qmQueueEntry = $this->quickMatchService->createOrUpdateQueueEntry($player, $qmPlayer, $ladder->current_history, $gameType);
 
             // Push a job to find an opponent

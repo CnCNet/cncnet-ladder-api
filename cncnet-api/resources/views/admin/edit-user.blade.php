@@ -104,11 +104,11 @@
 
                     <p class="mt-2 mb-2">
                         <label>
-                            <input type="checkbox" id="allow_2v2_ladders" name="allow_2v2_ladders" {{ $user->userSettings?->allow_2v2_ladders ? 'checked' : '' }} />
-                            Allowed to play 2v2 ladders
+                            <input type="checkbox" id="unrestricted_2v2" name="unrestricted_2v2" {{ $user->userSettings?->unrestricted_2v2 ? 'checked' : '' }} />
+                            Unrestricted 2v2 matchmaking
                         </label>
                         <small class="form-text d-block">
-                            Untick to lock ranked 2v2 for a player who should practice in unranked 2v2 first. This is a skill gate, not a ban: their other ladders are unaffected. Use a ban to block all ladders.
+                            Untick for a player who should practice in unranked 2v2 first. They can then only match players within a 2v2 ladder's restricted ELO range, and are locked out of 2v2 ladders where that range is 0. This is a skill gate, not a ban: their other ladders are unaffected. Use a ban to block all ladders.
                         </small>
                     </p>
 
