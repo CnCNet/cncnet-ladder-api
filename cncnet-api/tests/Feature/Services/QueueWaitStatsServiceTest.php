@@ -224,11 +224,17 @@ class QueueWaitStatsServiceTest extends TestCase
         return array_map(fn ($name) => Ladder::factory()->create(['name' => $name]), $names);
     }
 
-    private function joined(Ladder $ladder, int $count = 1, array $attributes = []): void
+    private function matched(Ladder $ladder, int $count = 1, int $daysAgo = 0): void
     {
         for ($i = 0; $i < $count; $i++)
         {
-            $this->makeSession($attributes + ['ladder_id' => $ladder->id]);
+            DB::table('qm_matches')->insert([
+                'ladder_id' => $ladder->id,
+                'qm_map_id' => 1,
+                'seed' => 1,
+                'tier' => 1,
+                'created_at' => now()->subDays($daysAgo),
+            ]);
         }
     }
 
@@ -240,12 +246,12 @@ class QueueWaitStatsServiceTest extends TestCase
         return app(QueueWaitStatsService::class)->sortByActivity($byName)->pluck('name')->all();
     }
 
-    public function test_ladders_are_sorted_by_sessions_joined_in_the_last_7_days(): void
+    public function test_ladders_are_sorted_by_matches_made_in_the_last_7_days(): void
     {
         $ladders = $this->namedLadders('Alpha', 'Bravo', 'Charlie');
         [, $bravo, $charlie] = $ladders;
-        $this->joined($bravo, 1);
-        $this->joined($charlie, 3, ['ended_at' => now()->subDays(6)]);
+        $this->matched($bravo);
+        $this->matched($charlie, 3, daysAgo: 6);
 
         $this->assertSame(['Charlie', 'Bravo', 'Alpha'], $this->sortedNames($ladders));
     }
@@ -254,32 +260,29 @@ class QueueWaitStatsServiceTest extends TestCase
     {
         $ladders = $this->namedLadders('Echo', 'Delta', 'Charlie', 'Bravo', 'Alpha');
         [, $delta, $charlie, $bravo] = $ladders;
-        $this->joined($charlie, 3);
-        $this->joined($delta);
-        $this->joined($bravo);
+        $this->matched($charlie, 3);
+        $this->matched($delta);
+        $this->matched($bravo);
 
         $this->assertSame(['Charlie', 'Bravo', 'Delta', 'Alpha', 'Echo'], $this->sortedNames($ladders));
     }
 
-    public function test_observer_refused_and_older_sessions_do_not_count_as_activity(): void
+    public function test_matches_made_8_days_ago_do_not_count_as_activity(): void
     {
         $ladders = $this->namedLadders('Alpha', 'Bravo');
         [$alpha, $bravo] = $ladders;
-        $this->joined($alpha);
-        $this->joined($bravo, 5, ['is_observer' => true]);
-        $this->joined($bravo, 5, ['outcome' => 'refused']);
-        $this->joined($bravo, 5, ['ended_at' => now()->subDays(8)]);
+        $this->matched($alpha);
+        $this->matched($bravo, 5, daysAgo: 8);
 
         $this->assertSame(['Alpha', 'Bravo'], $this->sortedNames($ladders));
     }
 
-    public function test_open_sessions_count_as_activity(): void
+    public function test_activity_does_not_need_queue_sessions(): void
     {
         $ladders = $this->namedLadders('Alpha', 'Bravo');
-        [$alpha, $bravo] = $ladders;
-        $this->joined($alpha);
-        $this->joined($bravo, 2, ['ended_at' => null]);
+        $this->matched($ladders[1], 2);
 
+        $this->assertSame(0, QmQueueSession::count());
         $this->assertSame(['Bravo', 'Alpha'], $this->sortedNames($ladders));
     }
 
@@ -287,8 +290,8 @@ class QueueWaitStatsServiceTest extends TestCase
     {
         $ladders = $this->namedLadders('Alpha', 'Bravo', 'Charlie');
         [, $bravo, $charlie] = $ladders;
-        $this->joined($charlie, 2);
-        $this->joined($bravo);
+        $this->matched($charlie, 2);
+        $this->matched($bravo);
         DB::enableQueryLog();
         DB::flushQueryLog();
 
@@ -296,7 +299,7 @@ class QueueWaitStatsServiceTest extends TestCase
         $this->assertSame(['Charlie', 'Bravo', 'Alpha'], $this->sortedNames($ladders));
         $this->assertSame(['Bravo', 'Alpha'], $this->sortedNames([$ladders[0], $bravo]));
 
-        $this->assertCount(1, DB::getQueryLog());
+        $this->assertCount(1, collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'qm_matches')));
         DB::disableQueryLog();
     }
 

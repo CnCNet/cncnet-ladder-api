@@ -7,6 +7,7 @@ use App\Models\Ladder;
 use App\Models\Player;
 use App\Models\QmMatch;
 use App\Models\QmQueueSession;
+use App\Models\URLHelper;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -51,16 +52,14 @@ class QueueWaitStatsService
 
     /**
      * Most active ladder first, whatever period the page shows. The sort is stable, so ladders with
-     * equal or no activity keep the order they were given in.
+     * equal or no activity keep the order they were given in. Activity is counted from matches, which
+     * have history from before queue sessions were first recorded.
      */
     public function sortByActivity(Collection $ladders): Collection
     {
         // one result for every user, so it holds all ladders
-        $activity = Cache::remember('queue-wait:activity', self::CACHE_SECONDS, fn () => QmQueueSession::query()
-            ->where('joined_at', '>=', now()->subDays(self::ACTIVITY_DAYS))
-            ->where('is_observer', false)
-            // the null check keeps open sessions, which "!=" alone would drop
-            ->where(fn ($q) => $q->whereNull('outcome')->orWhere('outcome', '!=', QmQueueSession::REFUSED))
+        $activity = Cache::remember('queue-wait:activity:matches', self::CACHE_SECONDS, fn () => QmMatch::query()
+            ->where('created_at', '>=', now()->subDays(self::ACTIVITY_DAYS))
             ->select('ladder_id', DB::raw('COUNT(*) AS total'))
             ->groupBy('ladder_id')
             ->toBase()
@@ -124,7 +123,7 @@ class QueueWaitStatsService
                 'longest_wait' => $players->where('is_observer', false)->max('wait_seconds'),
                 'map' => $qmMatch?->map?->description,
                 'game_id' => $game?->id,
-                'game_url' => $history ? "/ladder/{$history->short}/{$history->ladder->abbreviation}/games/{$game->id}" : null,
+                'game_url' => $history ? URLHelper::getGameUrl($history, $game->id) : null,
             ];
         });
     }

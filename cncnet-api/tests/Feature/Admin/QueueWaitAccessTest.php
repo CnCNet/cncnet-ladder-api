@@ -5,7 +5,6 @@ namespace Tests\Feature\Admin;
 use App\Models\GameChatFlag;
 use App\Models\Ladder;
 use App\Models\LadderAdmin;
-use App\Models\QmQueueSession;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -115,11 +114,11 @@ class QueueWaitAccessTest extends TestCase
     public function test_opening_without_a_ladder_redirects_to_the_most_active_allowed_one(): void
     {
         $busiest = Ladder::factory()->create(['name' => 'Mike ladder']);
-        foreach ([[$busiest, 3], [$this->y, 1]] as [$ladder, $sessions])
+        foreach ([[$busiest, 3], [$this->y, 1]] as [$ladder, $matches])
         {
-            for ($i = 0; $i < $sessions; $i++)
+            for ($i = 0; $i < $matches; $i++)
             {
-                QmQueueSession::create(['ladder_id' => $ladder->id, 'player_id' => 1, 'user_id' => 1, 'joined_at' => now()]);
+                DB::table('qm_matches')->insert(['ladder_id' => $ladder->id, 'qm_map_id' => 1, 'seed' => 1, 'tier' => 1, 'created_at' => now()]);
             }
         }
         $moderator = $this->userWithRole('mod', $this->x, 'moderator');

@@ -337,6 +337,17 @@ class QueueWaitPageTest extends TestCase
         return $options[1];
     }
 
+    private function matchMade(Ladder $ladder, int $daysAgo = 0): void
+    {
+        DB::table('qm_matches')->insert([
+            'ladder_id' => $ladder->id,
+            'qm_map_id' => 1,
+            'seed' => 1,
+            'tier' => 1,
+            'created_at' => now()->subDays($daysAgo),
+        ]);
+    }
+
     public function test_selector_lists_the_most_active_ladder_first_for_every_period(): void
     {
         $this->makeLadder('Bravo ladder');
@@ -345,9 +356,9 @@ class QueueWaitPageTest extends TestCase
         // Charlie is busiest over 7 days, though Delta has the most in the last 24 hours
         for ($i = 0; $i < 3; $i++)
         {
-            $this->makeSession(['ladder_id' => $charlie->id, 'ended_at' => now()->subDays(3)]);
+            $this->matchMade($charlie, daysAgo: 3);
         }
-        $this->makeSession(['ladder_id' => $delta->id]);
+        $this->matchMade($delta);
 
         foreach (['', '?period=24h', '?period=7d', '?period=30d'] as $period)
         {
@@ -363,10 +374,10 @@ class QueueWaitPageTest extends TestCase
     {
         $busy = $this->makeLadder('Mike ladder');
         $hidden = $this->makeLadder('Hidden ladder');
-        $this->makeSession(['ladder_id' => $busy->id]);
+        $this->matchMade($busy);
         for ($i = 0; $i < 3; $i++)
         {
-            $this->makeSession(['ladder_id' => $hidden->id]);
+            $this->matchMade($hidden);
         }
         $user = $this->makeUser('mod');
         foreach ([$this->ladder, $busy] as $ladder)
@@ -408,6 +419,7 @@ class QueueWaitPageTest extends TestCase
             'game_id' => $gameId,
             'seed' => 1,
             'tier' => 1,
+            'created_at' => now(),
         ]);
         $this->makeSession(['ladder_id' => $ladderId, 'qm_match_id' => $matchId]);
 
