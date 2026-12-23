@@ -9,7 +9,6 @@ use App\Models\ChatFilterTerm;
 use App\Models\Game;
 use App\Models\GameChatFlag;
 use App\Models\Ladder;
-use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -74,7 +73,7 @@ class ChatFlagController extends Controller
     public function getFlags(Request $request)
     {
         $user = Auth::user();
-        $ladderIds = $this->moderatedLadderIds($user);
+        $ladderIds = $user->moderatedLadderIds();
         if ($ladderIds !== null && count($ladderIds) === 0)
         {
             abort(401);
@@ -108,7 +107,7 @@ class ChatFlagController extends Controller
         $action = $request->validate(['status' => 'required|in:' . implode(',', self::STATUSES)])['status'];
 
         $user = Auth::user();
-        $ladderIds = $this->moderatedLadderIds($user);
+        $ladderIds = $user->moderatedLadderIds();
         $flags = GameChatFlag::where('game_id', $gameId)
             ->when($ladderIds !== null, fn ($q) => $q->whereIn('ladder_id', $ladderIds));
 
@@ -124,18 +123,5 @@ class ChatFlagController extends Controller
         ]);
 
         return redirect()->back();
-    }
-
-    /** Null for site staff, who see every ladder; otherwise the ladders this user moderates or runs. */
-    private function moderatedLadderIds(User $user): ?array
-    {
-        if ($user->isModerator())
-        {
-            return null;
-        }
-
-        return $user->ladderAdmins()
-            ->where(fn ($q) => $q->where('admin', true)->orWhere('moderator', true))
-            ->pluck('ladder_id')->all();
     }
 }

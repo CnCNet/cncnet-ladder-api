@@ -386,6 +386,7 @@ class ApiQuickMatchController extends Controller
                     Log::info("Failed removing player from queue due to inactivity: $queuedPlayer");
                 }
 
+                app(\App\Http\Services\QmQueueSessionService::class)->endInactive($queuedPlayer);
                 $queuedPlayer->delete();
             }
         }

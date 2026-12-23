@@ -365,6 +365,8 @@ class QuickMatchService
 
             $qEntry->game_type = $gameType;
             $qEntry->save();
+
+            app(QmQueueSessionService::class)->start($player, $qmPlayer, $qEntry, $history->ladder);
         }
         else
         {
@@ -1376,6 +1378,9 @@ class QuickMatchService
 
         $this->snapshotRoster($qmMatch);
 
+        // Before validation, which can throw: a match that fails to launch still counts.
+        app(QmQueueSessionService::class)->markMatched($qmMatch, $otherQmQueueEntries->pluck('id')->push($qEntry->id)->all());
+
         $playerNames = implode(",", ClanMatchupHandler::getPlayerNamesInQueue($otherQmQueueEntries));
 
         Log::debug("Launching match with players $playerNames, " . $qmPlayer->player->username . " on map: " . $qmMatch->map->description);
@@ -1476,6 +1481,12 @@ class QuickMatchService
         $this->setObserversSpawns($observers, $qmMatch, $colors);
 
         $this->snapshotRoster($qmMatch);
+
+        // Before validation, which can throw: a match that fails to launch still counts.
+        app(QmQueueSessionService::class)->markMatched(
+            $qmMatch,
+            $teamAPlayers->pluck('id')->concat($teamBPlayers->pluck('id'))->concat($observers->pluck('id'))->all()
+        );
 
         // Log final spawn configuration for all players
         $allPlayers = $qmMatch->players;
