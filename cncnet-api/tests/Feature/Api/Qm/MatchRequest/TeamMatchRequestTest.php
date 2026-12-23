@@ -41,9 +41,7 @@ class TeamMatchRequestTest extends TestCase
         $matchMeUpPayload = array_merge([
             'version' => '1.83',
             'type' => 'match me up',
-            'map_bitfield' => 234325324,
             'side' => 1,
-            'map_sides' => [1,1,1,1]
         ], $body ?? []);
 
         return $this

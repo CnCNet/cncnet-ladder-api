@@ -47,7 +47,6 @@ class PlayerMatchRequestTest extends TestCase
             ->post('/api/v1/qm/'.$ladderName.'/'.$playerName, [
                 'version' => '1.83',
                 'type' => 'match me up',
-                'map_bitfield' => 234325324,
                 'side' => 1
             ]);
 
@@ -74,7 +73,6 @@ class PlayerMatchRequestTest extends TestCase
             ->post('/api/v1/qm/'.$ladderName.'/'.$playerName, [
                 'version' => '1.83',
                 'type' => 'match me up',
-                'map_bitfield' => 234325324,
                 'side' => 1
             ]);
 
@@ -85,7 +83,6 @@ class PlayerMatchRequestTest extends TestCase
                 ->post('/api/v1/qm/'.$ladderName.'/'.$playerName, [
                     'version' => '1.83',
                     'type' => 'match me up',
-                    'map_bitfield' => 234325324,
                     'side' => 1
                 ]);
 
@@ -115,9 +112,7 @@ class PlayerMatchRequestTest extends TestCase
             ->post('/api/v1/qm/'.$ladderName.'/'.$this->player1->username, [
                 'version' => '1.83',
                 'type' => 'match me up',
-                'map_bitfield' => 0xffffffff,
                 'side' => 1,
-                'map_sides' => [1,1,1,1]
             ]);
 
 
@@ -129,9 +124,7 @@ class PlayerMatchRequestTest extends TestCase
             ->post('/api/v1/qm/'.$ladderName.'/'.$p2->username, [
                 'version' => '1.83',
                 'type' => 'match me up',
-                'map_bitfield' => 0xffffffff,
                 'side' => 1,
-                'map_sides' => [1,1,1,1]
             ]);
 
         Carbon::setTestNow($d->clone()->addSeconds(8));
@@ -142,9 +135,7 @@ class PlayerMatchRequestTest extends TestCase
             ->post('/api/v1/qm/'.$ladderName.'/'.$p2->username, [
                 'version' => '1.83',
                 'type' => 'match me up',
-                'map_bitfield' => 0xffffffff,
                 'side' => 1,
-                'map_sides' => [1,1,1,1]
             ]);
 
         $json = $response->json();
@@ -172,9 +163,7 @@ class PlayerMatchRequestTest extends TestCase
             ->post('/api/v1/qm/'.$ladderName.'/'.$this->player1->username, [
                 'version' => '1.83',
                 'type' => 'match me up',
-                'map_bitfield' => 0xffffffff,
                 'side' => 1,
-                'map_sides' => [1,1,1,1]
             ]);
 
 
@@ -186,9 +175,7 @@ class PlayerMatchRequestTest extends TestCase
             ->post('/api/v1/qm/'.$ladderName.'/'.$p2->username, [
                 'version' => '1.83',
                 'type' => 'match me up',
-                'map_bitfield' => 0xffffffff,
                 'side' => 1,
-                'map_sides' => [1,1,1,1]
             ]);
 
         Carbon::setTestNow($d->clone()->addSeconds(8));
@@ -199,9 +186,7 @@ class PlayerMatchRequestTest extends TestCase
             ->post('/api/v1/qm/'.$ladderName.'/'.$p2->username, [
                 'version' => '1.83',
                 'type' => 'match me up',
-                'map_bitfield' => 0xffffffff,
                 'side' => 1,
-                'map_sides' => [1,1,1,1]
             ]);
 
         $json = $response->json();
