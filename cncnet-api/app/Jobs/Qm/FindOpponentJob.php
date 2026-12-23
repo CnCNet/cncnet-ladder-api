@@ -5,6 +5,7 @@ namespace App\Jobs\Qm;
 use App\Extensions\Qm\Matchup\ClanMatchupHandler;
 use App\Extensions\Qm\Matchup\PlayerMatchupHandler;
 use App\Extensions\Qm\Matchup\TeamMatchupHandler;
+use App\Http\Services\QmQueueSessionService;
 use App\Models\QmQueueEntry;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -82,38 +83,44 @@ class FindOpponentJob implements ShouldQueue/*, ShouldBeUnique*/
         // A player could cancel out of queue before this function runs
         if ($this->qmQueueEntry->qmPlayer === null) {
             Log::debug('Cancelled out');
-            $this->qmQueueEntry->delete();
+            $this->discardEntry();
             return false;
         }
 
         // Skip if the player has already been matched up
         if ($this->qmQueueEntry->qmPlayer->qm_match_id !== null) {
             Log::debug("FindOpponent ** qmPlayer->qm_match_id is not null.");
-            $this->qmQueueEntry->delete();
+            $this->discardEntry();
             return false;
         }
 
         if ($this->qmQueueEntry->ladderHistory === null)
         {
             Log::debug("FindOpponent ** history is null.");
-            $this->qmQueueEntry->delete();
+            $this->discardEntry();
             return false;
         }
 
         if ($this->qmQueueEntry->ladderHistory->ladder === null)
         {
             Log::debug("FindOpponent ** ladder is null.");
-            $this->qmQueueEntry->delete();
+            $this->discardEntry();
             return false;
         }
 
         if ($this->qmQueueEntry->qmPlayer->player === null)
         {
             Log::debug("FindOpponent ** player is null.");
-            $this->qmQueueEntry->delete();
+            $this->discardEntry();
             return false;
         }
 
         return true;
+    }
+
+    private function discardEntry(): void
+    {
+        app(QmQueueSessionService::class)->endStale($this->qmQueueEntry);
+        $this->qmQueueEntry->delete();
     }
 }

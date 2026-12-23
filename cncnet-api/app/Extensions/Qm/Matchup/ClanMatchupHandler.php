@@ -2,6 +2,7 @@
 
 namespace App\Extensions\Qm\Matchup;
 
+use App\Http\Services\QmQueueSessionService;
 use App\Models\QmQueueEntry;
 use Illuminate\Support\Facades\Log;
 
@@ -43,6 +44,7 @@ class ClanMatchupHandler extends BaseMatchupHandler
         if (!isset($currentPlayer->clanPlayer))
         {
             Log::info("ClanMatchupHandler ** Clan Player Null, removing $currentPlayer from queue");
+            app(QmQueueSessionService::class)->endRemoved([$this->qmQueueEntry->id]);
             $this->removeQueueEntry();
             return;
         }

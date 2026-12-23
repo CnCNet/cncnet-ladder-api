@@ -8,6 +8,7 @@ use App\Helpers\GameHelper;
 use App\Helpers\LeagueHelper;
 use App\Http\Services\PlayerService;
 use App\Http\Services\QmCanceledMatchService;
+use App\Http\Services\QmQueueSessionService;
 use App\Http\Services\QuickMatchService;
 use App\Http\Services\QuickMatchSpawnService;
 use App\Http\Services\TeamMapTierUnlockService;
@@ -68,6 +69,11 @@ class MatchUpController
         // failsafe, is user allowed to match on 2v2 ladder
         if ($ladder->isRanked2v2LockedFor($user))
         {
+            if ($request->type === 'match me up')
+            {
+                app(QmQueueSessionService::class)->recordRefused($player, $ladder);
+            }
+
             return $this->quickMatchService->onFatalError(
                 "Ranked 2v2 isn't unlocked for " . $playerName . " yet. We recommend practicing in unranked 2v2 first. Once you've improved, ask an admin to review your access on Discord."
             );
@@ -145,6 +151,8 @@ class MatchUpController
             {
                 $qmPlayer->qmMatch->save();
             }
+
+            app(QmQueueSessionService::class)->endByQuit($qmPlayer);
 
             if (isset($qmPlayer->qEntry))
             {
@@ -311,6 +319,7 @@ class MatchUpController
         if ($this->playerService->checkPlayerShouldMatchAI($request, $player, $ladder, $qmPlayer))
         {
             // Delete player from queue if they were in one.
+            $entryId = $qmPlayer->qEntry?->id;
             if (isset($qmPlayer->qEntry))
             {
                 $qmPlayer->qEntry->delete();
@@ -327,6 +336,11 @@ class MatchUpController
             }
 
             $qmMatch = $this->quickMatchService->createQmAIMatch($qmPlayer, LeagueHelper::CONTENDERS_LEAGUE, $maps, Game::GAME_TYPE_1VS1_AI);
+
+            if ($entryId !== null)
+            {
+                app(QmQueueSessionService::class)->markAiMatch($entryId, $qmMatch);
+            }
 
             $spawnStruct = QuickMatchSpawnService::createSpawnStruct($qmMatch, $qmPlayer, $ladder, $ladder->qmLadderRules);
             $spawnStruct = QuickMatchSpawnService::addQuickMatchAISpawnIni($spawnStruct, $ladder, AIHelper::BRUTAL_AI);
