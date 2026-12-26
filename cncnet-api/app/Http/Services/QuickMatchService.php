@@ -9,9 +9,8 @@ use App\Models\Game;
 use App\Models\IpAddress;
 use App\Models\Ladder;
 use App\Models\LadderHistory;
+use App\Models\MapSideString;
 use App\Models\Player;
-use App\Models\PlayerGameReport;
-use App\Models\QmLadderRules;
 use App\Models\QmMap;
 use App\Models\QmMatch;
 use App\Models\QmMatchPlayer;
@@ -25,10 +24,12 @@ class QuickMatchService
 {
 
     private TwitchService $twitchService;
+    public QmMapPickerService $mapPicker;
 
     public function __construct()
     {
         $this->twitchService = new TwitchService();
+        $this->mapPicker = new QmMapPickerService();
     }
 
     public function createQMPlayer($request, $player, $history)
@@ -75,7 +76,7 @@ class QuickMatchService
 
         if ($request->map_sides)
         {
-            $qmPlayer->map_sides_id = \App\Models\MapSideString::findValue(join(',', $request->map_sides))->id;
+            $qmPlayer->map_sides_id = MapSideString::findValue(join(',', $request->map_sides))->id;
         }
 
         if ($request->client_version)
@@ -627,89 +628,12 @@ class QuickMatchService
         return $matchableOpponents;
     }
 
-    /**
-     * Get maps in common of all the given players for the given ladder
-     * @param Ladder $ladder
-     * @param QmQueueEntry[]|Collection $players
-     * @return QmMap[]
-     */
-    public function getCommonMapsForPlayers(Ladder $ladder, Collection $players): Collection
+    public function createQmAIMatch($qmPlayer, $userPlayerTier, QmMap $qmMap, $gameType)
     {
-
-        $qmMaps = $ladder->mapPool->maps;
-
-        $is_rejected_bit = -2;
-
-        $commonQmMaps = collect([]);
-        foreach ($qmMaps as $qmMap)
-        {
-            $rejectedMap = false;
-            foreach ($players as $player)
-            {
-                $playerMapSides = $player->qmPlayer->map_side_array();
-                if (!(
-                    array_key_exists($qmMap->bit_idx, $playerMapSides) // if the map exists in the player map side
-                    && $playerMapSides[$qmMap->bit_idx] > $is_rejected_bit // and if the map is not refjected by the player
-                    && in_array($playerMapSides[$qmMap->bit_idx], $qmMap->sides_array()) // and if the side chose by the player is allowed in the map
-                ))
-                {
-                    // this means the player reject this map
-                    $rejectedMap = true;
-                    break;
-                }
-            }
-            if (!$rejectedMap)
-            {
-                $commonQmMaps[] = $qmMap;
-            }
-        }
-
-        return $commonQmMaps;
-    }
-
-    /**
-     * @param array $maps
-     * @param QmQueueEntry[]|Collection $players
-     * @return Collection
-     */
-    public function filterOutRecentsMaps(LadderHistory $history, Collection $maps, Collection $players): Collection
-    {
-
-        $maps = collect($maps);
-
-        foreach ($players as $player)
-        {
-            /** @var Collection $playerGameReports */
-            $playerGameReports = $player->qmPlayer->player->playerGames()
-                ->where("ladder_history_id", "=", $history->id)
-                ->where("player_game_reports.spectator", "=", 0)
-                ->where("disconnected", "=", 0)
-                ->where("no_completion", "=", 0)
-                ->where("draw", "=", 0)
-                ->orderBy('created_at', 'DESC')
-                ->limit($history->ladder->qmLadderRules->reduce_map_repeats)
-                ->get();
-
-            $recentMapsHash = $playerGameReports
-                ->map(fn(PlayerGameReport $item) => $item->game->map)
-                ->filter()
-                ->pluck('hash')
-                ->toArray();
-
-            $maps = $maps->filter(fn(QmMap $map) => !in_array($map->map->hash, $recentMapsHash));
-        }
-
-        return $maps;
-    }
-
-    public function createQmAIMatch($qmPlayer, $userPlayerTier, $maps, $gameType)
-    {
-        $randomMapIndex = mt_rand(0, count($maps) - 1);
-
         # Create the qm_matches db entry
         $qmMatch = new QmMatch();
         $qmMatch->ladder_id = $qmPlayer->ladder_id;
-        $qmMatch->qm_map_id = $maps[$randomMapIndex]->id;
+        $qmMatch->qm_map_id = $qmMap->id;
         $qmMatch->seed = mt_rand(-2147483647, 2147483647);
         $qmMatch->tier = $userPlayerTier;
 
@@ -739,7 +663,7 @@ class QuickMatchService
             $qmPlayer->actual_side = $psides[$qmMap->bit_idx];
         }
 
-        if ($qmPlayer->actual_side < -1)
+        if ($qmPlayer->actual_side <= MapSideString::VETOED)
         {
             $qmPlayer->actual_side = $qmPlayer->chosen_side;
         }
@@ -801,67 +725,6 @@ class QuickMatchService
         $qmPlayer->save();
 
         Log::debug("[QuickMatchService::setQmPlayerObserverColorLocation] AFTER: is_observer={$qmPlayer->is_observer}, team={$qmPlayer->team}, color={$qmPlayer->color}, location={$qmPlayer->location}");
-    }
-
-    private function pickQmMapId(Collection $otherQMQueueEntries, QmLadderRules $ladderRules, QmMatchPlayer $qmPlayer, LadderHistory $history, Collection $qmMaps)
-    {
-        $qmMapId = -1;
-        if ($ladderRules->use_ranked_map_picker) // consider a player's ladder rank when selecting a map
-        {
-            $rank = $qmPlayer->player->rank($history);
-            $points = $qmPlayer->player->points($history);
-
-            $matchAnyMap = false;
-            foreach ($otherQMQueueEntries as $otherQMQueueEntry)
-            {
-                //choose the person who has the worst rank to base our map pick off of
-                $rank = max($rank, $otherQMQueueEntry->qmPlayer->player->rank($history));
-                $points = min($points, $otherQMQueueEntry->qmPlayer->player->points($history));
-
-                //true if both players allow any map
-                $matchAnyMap = $otherQMQueueEntry->qmPlayer->player->user->userSettings->match_any_map
-                    && $qmPlayer->player->user->userSettings->match_any_map;
-            }
-
-            $qmMapId = $this->rankedMapPicker($qmMaps, $rank, $points, $matchAnyMap);  //select a map dependent on player rank and map tiers
-        }
-        else if ($ladderRules->use_elo_map_picker) // consider a player's ELO when selecting a map
-        {
-            $matchAnyMap = false;
-            $myEloRating = $qmPlayer->player->user->getEffectiveUserRatingForLadder($history->ladder->id)->rating;
-
-            foreach ($otherQMQueueEntries as $otherQMQueueEntry)
-            {
-                // choose the person who has the lowest elo rating to base our map pick off of
-                $minEloRating = min($myEloRating, $otherQMQueueEntry->qmPlayer->player->user->getEffectiveUserRatingForLadder($history->ladder->id)->rating);
-
-                // true if both players allow any map
-                $matchAnyMap = $otherQMQueueEntry->qmPlayer->player->user->userSettings->match_any_map
-                    && $qmPlayer->player->user->userSettings->match_any_map;
-            }
-
-            $qmMapId = $this->eloMapPicker($qmMaps, $minEloRating, $matchAnyMap);  //select a map dependent on playe elo
-        }
-
-        else
-        {
-            $qmMapsWeighted = [];
-
-            foreach ($qmMaps as $qmMap)
-            {
-                $weight = $qmMap->weight; //defaults to 1
-
-                for ($i = 0; $i < $weight; $i++)
-                {
-                    $qmMapsWeighted[] = $qmMap; //add maps to the pool additional times depending on their weight
-                }
-            }
-
-            $randomMapIdx = mt_rand(0, count($qmMapsWeighted) - 1);
-            $qmMapId = $qmMapsWeighted[$randomMapIdx]->id;
-        }
-
-        return $qmMapId;
     }
 
     private function checkMatchForObserver($qmPlayer, $otherQMQueueEntries)
@@ -1016,7 +879,7 @@ class QuickMatchService
                 $otherQmPlayer->actual_side = $osides[$qmMap->bit_idx];
             }
 
-            if ($otherQmPlayer->actual_side  < -1)
+            if ($otherQmPlayer->actual_side <= MapSideString::VETOED)
             {
                 $otherQmPlayer->actual_side = $otherQmPlayer->chosen_side;
             }
@@ -1192,7 +1055,7 @@ class QuickMatchService
             if (count($osides) > $qmMap->bit_idx)
                 $otherQmPlayer->actual_side = $osides[$qmMap->bit_idx];
 
-            if ($otherQmPlayer->actual_side  < -1)
+            if ($otherQmPlayer->actual_side <= MapSideString::VETOED)
             {
                 $otherQmPlayer->actual_side = $otherQmPlayer->chosen_side;
             }
@@ -1248,22 +1111,13 @@ class QuickMatchService
     public function createQmMatch(
         QmMatchPlayer $qmPlayer,
         int $currentUserTier,
-        Collection $maps,
+        QmMap $qmMap,
         Collection $otherQmQueueEntries,
         QmQueueEntry $qEntry,
         int $gameType
     )
     {
         $ladder = Ladder::where('id', $qmPlayer->ladder_id)->first();
-        $history = $ladder->currentHistory();
-
-        $qmMapId = $this->pickQmMapId(
-            $otherQmQueueEntries,
-            $ladder->qmLadderRules,
-            $qmPlayer,
-            $history,
-            $maps
-        );
 
         $matchHasObserver = $this->checkMatchForObserver(
             $qmPlayer,
@@ -1280,7 +1134,7 @@ class QuickMatchService
         # Create the qm_matches db entry
         $qmMatch = new QmMatch();
         $qmMatch->ladder_id = $qmPlayer->ladder_id;
-        $qmMatch->qm_map_id = $qmMapId;
+        $qmMatch->qm_map_id = $qmMap->id;
         $qmMatch->seed = mt_rand(-2147483647, 2147483647);
         $qmMatch->tier = $currentUserTier;
 
@@ -1313,7 +1167,7 @@ class QuickMatchService
             $qmPlayerFresh->actual_side = $psides[$qmMap->bit_idx];
         }
 
-        if ($qmPlayerFresh->actual_side < -1)
+        if ($qmPlayerFresh->actual_side <= MapSideString::VETOED)
         {
             $qmPlayerFresh->actual_side = $qmPlayerFresh->chosen_side;
         }
@@ -1393,7 +1247,7 @@ class QuickMatchService
         return $qmMatch;
     }
 
-    public function createTeamQmMatch(LadderHistory $history, Collection $maps, Collection $teamAPlayers, Collection $teamBPlayers, Collection $observers, $gameType, array $stats = null): QmMatch
+    public function createTeamQmMatch(LadderHistory $history, QmMap $qmMap, Collection $teamAPlayers, Collection $teamBPlayers, Collection $observers, $gameType, array $stats = null): QmMatch
     {
         $ladder = $history->ladder;
         $currentQmQueueEntry = $teamAPlayers->first();
@@ -1404,8 +1258,6 @@ class QuickMatchService
         $ladderAbbr = $ladder->abbreviation;
 
         Log::debug("[QuickMatchService::createTeamQmMatch] Ladder: {$ladderAbbr}, Creating TEAM match - Team A: [{$teamANames}], Team B: [{$teamBNames}], Observers: [{$observerNames}]");
-
-        $qmMapId = $this->chooseQmMapId($teamAPlayers->merge($teamBPlayers), $ladder->qmLadderRules->use_ranked_map_picker, $history, $maps);
 
         $matchHasObserver = $observers->count() > 0;
 
@@ -1418,7 +1270,7 @@ class QuickMatchService
         # Create the qm_matches db entry
         $qmMatch = QmMatch::create([
             'ladder_id' => $history->ladder_id,
-            'qm_map_id' => $qmMapId,
+            'qm_map_id' => $qmMap->id,
             'seed' => mt_rand(-2147483647, 2147483647),
             'tier' => $currentQmQueueEntry->qmPlayer->player->user->getUserLadderTier($history->ladder)->tier,
         ]);
@@ -1531,7 +1383,7 @@ class QuickMatchService
             }
 
 
-            if ($qmPlayer->actual_side  < -1)
+            if ($qmPlayer->actual_side <= MapSideString::VETOED)
             {
                 $qmPlayer->actual_side = $qmPlayer->chosen_side;
             }
@@ -1660,199 +1512,6 @@ class QuickMatchService
         }
 
         Log::info('[QuickMatchService::validateMatchConfiguration] Match ' . $qmMatch->id . ' validation PASSED');
-    }
-
-    private function chooseQmMapId(Collection $qmQueueEntries, bool $useRankedMapPicker, LadderHistory $history, Collection $qmMaps)
-    {
-        //use ranked map selection
-        if ($useRankedMapPicker)
-        {
-
-            $rank = PHP_INT_MIN;
-            $points = PHP_INT_MAX;
-
-            $matchAnyMap = true;
-            foreach ($qmQueueEntries as $otherQMQueueEntry)
-            {
-                //choose the person who has the worst rank to base our map pick off of
-                $rank = max($rank, $otherQMQueueEntry->qmPlayer->player->rank($history));
-                $points = min($points, $otherQMQueueEntry->qmPlayer->player->points($history));
-
-                //true if both players allow any map
-                $matchAnyMap = $otherQMQueueEntry->qmPlayer->player->user->userSettings->match_any_map
-                    && $matchAnyMap;
-            }
-
-            return $this->rankedMapPicker($qmMaps, $rank, $points, $matchAnyMap);  //select a map dependent on player rank and map tiers
-        }
-
-        $qmMapsWeighted = [];
-        foreach ($qmMaps as $qmMap)
-        {
-            $weight = $qmMap->weight; //defaults to 1
-
-            for ($i = 0; $i < $weight; $i++)
-            {
-                $qmMapsWeighted[] = $qmMap; //add maps to the pool additional times depending on their weight
-            }
-        }
-
-        $randomMapIdx = mt_rand(0, count($qmMapsWeighted) - 1);
-        $qmMapId = $qmMapsWeighted[$randomMapIdx]->id;
-
-        return $qmMapId;
-    }
-
-    /**
-     * Given a player's rank, choose a map based on map ranked difficulties
-     * @param mixed $mapsArr
-     * @param mixed $rank
-     * @param mixed $points
-     * @param mixed $matchAnyMap
-     * @return mixed
-     */
-    private function rankedMapPicker(Collection $maps, int $rank, int $points, bool $matchAnyMap)
-    {
-        $maps = $maps->filter(fn($map) => $map->map_tier && $map->map_tier > 0)->values();
-
-        Log::debug("Selecting map for rank $rank, points $points, anyMap=" . $matchAnyMap . ", " . $maps->count() . " maps");
-
-        $mapsRanked = [];
-        foreach ($maps as $map)
-        {
-            //difficulties: 1 = beginner, 2 = intermediate, 3 = advanced, 4 = expert
-            $mapsRanked[$map->map_tier][] = $map;
-        }
-
-        $randVal = mt_rand(0, 99); //rand val between 0 and 99
-
-        try
-        {
-            if ($matchAnyMap)
-            {
-                $randIdx = mt_rand(0, $maps->count() - 1); //any map
-                $map = $maps[$randIdx];
-            }
-            else if ($rank >= 90 || $points < 150) //90-999 or points less than 150 points
-            {
-                $randIdx = mt_rand(0, count($mapsRanked[1]) - 1);  //pick a beginner map
-                $map = $mapsRanked[1][$randIdx];
-            }
-            else if ($rank >= 75 || $points < 300) //75 - 89
-            {
-                $beginnerAndIntermediate = array_merge($mapsRanked[1], $mapsRanked[2]);
-                $randIdx = mt_rand(0, count($beginnerAndIntermediate) - 1);
-                $map = $beginnerAndIntermediate[$randIdx];
-            }
-            else if ($rank >= 50 || $points < 400) //50-74
-            {
-                if ($randVal < 60) //beginner/intermediate map
-                {
-                    $beginnerAndIntermediate = array_merge($mapsRanked[1], $mapsRanked[2]);
-                    $randIdx = mt_rand(0, count($beginnerAndIntermediate) - 1);
-                    $map = $beginnerAndIntermediate[$randIdx];
-                }
-                else //advanced map
-                {
-                    $randIdx = mt_rand(0, count($mapsRanked[3]) - 1);
-                    $map = $mapsRanked[3][$randIdx];
-                }
-            }
-            else if ($rank >= 20) //20 - 49
-            {
-                if ($randVal < 70) //beginner/intermediate/advanced map
-                {
-                    $beginnerAndIntermediateAndAdvanced = array_merge($mapsRanked[1], $mapsRanked[2], $mapsRanked[3]);
-                    $randIdx = mt_rand(0, count($beginnerAndIntermediateAndAdvanced));
-                    $map = $beginnerAndIntermediateAndAdvanced[$randIdx];
-                }
-                else //expert map
-                {
-                    $randIdx = mt_rand(0, count($mapsRanked[4]) - 1);
-                    $map = $mapsRanked[4][$randIdx];
-                }
-            }
-            else
-            {
-                $randIdx = mt_rand(0, $maps->count() - 1); //any map
-                $map = $maps[$randIdx];
-            }
-        }
-        catch (Exception $ex)
-        {
-            // Safety until its fixed
-
-            Log::debug("Error in rankedMapPicker: " . $ex->getMessage());
-            $randIdx = mt_rand(0, $maps->count() - 1); //any map
-            $map = $maps[$randIdx];
-        }
-
-        if ($map == null)
-        {
-            Log::error("null map chosen");
-            Log::error("null map chosen, map_tier=$map->map_tier, from rank=$rank, used randIdx=$randIdx");
-        }
-
-        Log::debug("Ranked map chosen=$map->description, map_tier=$map->map_tier, from rank=$rank, used randIdx=$randIdx");
-
-        return $map->id;
-    }
-
-
-    /**
-     * Given a player's ELO, choose a map based on map ranked difficulties
-     * @param mixed $mapsArr array of QM maps
-     * @param mixed $elo elo threshold
-     * @param mixed $matchAnyMap if true, match on a random map
-     * @return mixed qmMapId of the map to be played
-     */
-    private function eloMapPicker(Collection $maps, int $elo, bool $matchAnyMap)
-    {
-        $maps = $maps->filter(fn($map) => $map->map_tier && $map->map_tier > 0)->values();
-
-        Log::debug("Selecting map for elo $elo, anyMap=" . strval($matchAnyMap) . ", " . strval($maps->count()) . " maps");
-
-        // group maps by tier
-        $tier1Maps = [];
-        foreach ($maps as $map)
-        {
-            if ($map->map_tier == 1)
-                $tier1Maps[] = $map;
-        }
-
-        try
-        {
-            // TODO set the ELO threshold as a qm ladder rules configurable value
-            $eloThreshold = 1200;
-
-            if (!$matchAnyMap && $elo <= $eloThreshold && count($tier1Maps) > 0) // use a tier 1 map, if ELO <= 1200 (new players start at 1200)
-            {
-                $randIdx = mt_rand(0, count($tier1Maps) - 1);  // pick a tier 1 map
-                $map = $tier1Maps[$randIdx];
-            }
-            else
-            {
-                $randIdx = mt_rand(0, $maps->count() - 1); //any map
-                $map = $maps[$randIdx];
-            }
-        }
-        catch (Exception $ex)
-        {
-            Log::error("Error in eloMapPicker: " . $ex->getMessage());
-            Log::error($ex);
-            $randIdx = mt_rand(0, $maps->count() - 1); //any map
-            $map = $maps[$randIdx];
-        }
-
-        if ($map == null)
-        {
-            Log::error("null map chosen");
-            Log::error("null map chosen, map_tier=$map->map_tier, from elo=$elo, used randIdx=$randIdx");
-        }
-
-        Log::debug("Elo map chosen=$map->description, map_tier=$map->map_tier, from elo=$elo, used randIdx=$randIdx");
-
-        return $map->id;
     }
 
     /**

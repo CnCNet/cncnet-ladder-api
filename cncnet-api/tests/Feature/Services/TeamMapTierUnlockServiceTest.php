@@ -8,7 +8,6 @@ use App\Models\LadderHistory;
 use App\Models\Player;
 use App\Models\QmMap;
 use App\Models\QmMatchPlayer;
-use App\Models\QmQueueEntry;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
@@ -74,20 +73,18 @@ class TeamMapTierUnlockServiceTest extends TestCase
         return $p;
     }
 
-    private function entry(Player $p): QmQueueEntry
+    private function qmPlayer(Player $p): QmMatchPlayer
     {
         $p = Player::with('user.userSettings')->find($p->id);
         $qmPlayer = new QmMatchPlayer();
         $qmPlayer->setRelation('player', $p);
-        $entry = new QmQueueEntry();
-        $entry->setRelation('qmPlayer', $qmPlayer);
 
-        return $entry;
+        return $qmPlayer;
     }
 
-    private function entries(Player ...$players): Collection
+    private function qmPlayers(Player ...$players): Collection
     {
-        return collect($players)->map(fn ($p) => $this->entry($p));
+        return collect($players)->map(fn ($p) => $this->qmPlayer($p));
     }
 
     private function qmMap(int $tier): QmMap
@@ -126,11 +123,11 @@ class TeamMapTierUnlockServiceTest extends TestCase
         $this->ladder->qmLadderRules->update(['team_map_unlock_games' => 0]);
         $this->ladder->refresh();
         $players = $this->four([0, 0, 0, 0], array_fill(0, 4, ['team_max_map_tier' => 1]));
-        $entries = $this->entries(...$players);
+        $qmPlayers = $this->qmPlayers(...$players);
         $maps = $this->maps([0, 1, 2, 3]);
 
         DB::enableQueryLog();
-        $result = $this->service->filterAllowedMaps($this->ladder, $entries, $maps);
+        $result = $this->service->filterAllowedMaps($this->ladder, $qmPlayers, $maps);
         $log = DB::getQueryLog();
         DB::disableQueryLog();
 
@@ -207,7 +204,7 @@ class TeamMapTierUnlockServiceTest extends TestCase
         $this->assertSame(3, $counts[$stranger->user_id]);
 
         $others = [$this->player('o1', 40), $this->player('o2', 40), $this->player('o3', 40)];
-        $result = $this->service->filterAllowedMaps($this->ladder, $this->entries($alt, ...$others), $this->maps([1, 2, 3]));
+        $result = $this->service->filterAllowedMaps($this->ladder, $this->qmPlayers($alt, ...$others), $this->maps([1, 2, 3]));
 
         $this->assertSame([1, 2, 3], $this->tiersOf($result));
     }
@@ -227,7 +224,7 @@ class TeamMapTierUnlockServiceTest extends TestCase
     {
         $players = $this->four([40, 40, 40, 3]);
 
-        $result = $this->service->filterAllowedMaps($this->ladder, $this->entries(...$players), $this->maps([1, 2, 3]));
+        $result = $this->service->filterAllowedMaps($this->ladder, $this->qmPlayers(...$players), $this->maps([1, 2, 3]));
 
         $this->assertSame([1], $this->tiersOf($result));
     }
@@ -235,14 +232,14 @@ class TeamMapTierUnlockServiceTest extends TestCase
     public function test_lowest_preference_among_unlocked_players_wins(): void
     {
         $two = $this->four([40, 40, 40, 40], [['team_max_map_tier' => 2], [], [], []]);
-        $result = $this->service->filterAllowedMaps($this->ladder, $this->entries(...$two), $this->maps([1, 2, 3]));
+        $result = $this->service->filterAllowedMaps($this->ladder, $this->qmPlayers(...$two), $this->maps([1, 2, 3]));
         $this->assertSame([1, 2], $this->tiersOf($result));
 
         $one = [
             $this->player('q0', 40, ['team_max_map_tier' => 1]),
             $this->player('q1', 40), $this->player('q2', 40), $this->player('q3', 40),
         ];
-        $result = $this->service->filterAllowedMaps($this->ladder, $this->entries(...$one), $this->maps([1, 2, 3]));
+        $result = $this->service->filterAllowedMaps($this->ladder, $this->qmPlayers(...$one), $this->maps([1, 2, 3]));
         $this->assertSame([1], $this->tiersOf($result));
     }
 
@@ -252,7 +249,7 @@ class TeamMapTierUnlockServiceTest extends TestCase
         $this->player('observer', 0, ['observer_mode' => 'observe_only']);
 
         // The handler passes match players only, so the observer is never in the collection.
-        $result = $this->service->filterAllowedMaps($this->ladder, $this->entries(...$players), $this->maps([1, 2, 3]));
+        $result = $this->service->filterAllowedMaps($this->ladder, $this->qmPlayers(...$players), $this->maps([1, 2, 3]));
 
         $this->assertSame([1, 2, 3], $this->tiersOf($result));
     }
@@ -261,22 +258,22 @@ class TeamMapTierUnlockServiceTest extends TestCase
     {
         $locked = $this->four([0, 40, 40, 40]);
         $maps = $this->maps([0, 1, 1, 2, 3]);
-        $this->assertSame([1, 1], $this->tiersOf($this->service->filterAllowedMaps($this->ladder, $this->entries(...$locked), $maps)));
+        $this->assertSame([1, 1], $this->tiersOf($this->service->filterAllowedMaps($this->ladder, $this->qmPlayers(...$locked), $maps)));
 
         $two = $this->four([40, 40, 40, 40], array_fill(0, 4, ['team_max_map_tier' => 2]));
-        $this->assertSame([1, 1, 2], $this->tiersOf($this->service->filterAllowedMaps($this->ladder, $this->entries(...$two), $maps)));
+        $this->assertSame([1, 1, 2], $this->tiersOf($this->service->filterAllowedMaps($this->ladder, $this->qmPlayers(...$two), $maps)));
 
         $free = [
             $this->player('f0', 40), $this->player('f1', 40), $this->player('f2', 40), $this->player('f3', 40),
         ];
-        $this->assertCount(5, $this->service->filterAllowedMaps($this->ladder, $this->entries(...$free), $maps));
+        $this->assertCount(5, $this->service->filterAllowedMaps($this->ladder, $this->qmPlayers(...$free), $maps));
     }
 
     public function test_single_tier_pool_is_fully_allowed_at_tier_one(): void
     {
         $players = $this->four([0, 0, 0, 0]);
 
-        $result = $this->service->filterAllowedMaps($this->ladder, $this->entries(...$players), $this->maps([1, 1, 1]));
+        $result = $this->service->filterAllowedMaps($this->ladder, $this->qmPlayers(...$players), $this->maps([1, 1, 1]));
 
         $this->assertCount(3, $result);
     }
@@ -286,7 +283,7 @@ class TeamMapTierUnlockServiceTest extends TestCase
         $players = $this->four([30, 30, 30, 30], array_fill(0, 4, ['match_any_map' => 1]));
         $players[0]->user->userSettings->forceFill(['team_max_map_tier' => 1])->save();
 
-        $result = $this->service->filterAllowedMaps($this->ladder, $this->entries(...$players), $this->maps([1, 2, 3]));
+        $result = $this->service->filterAllowedMaps($this->ladder, $this->qmPlayers(...$players), $this->maps([1, 2, 3]));
 
         $this->assertCount(3, $result);
     }
@@ -295,7 +292,7 @@ class TeamMapTierUnlockServiceTest extends TestCase
     {
         $players = $this->four([30, 30, 30, 10], array_fill(0, 4, ['match_any_map' => 1]));
 
-        $result = $this->service->filterAllowedMaps($this->ladder, $this->entries(...$players), $this->maps([1, 2, 3]));
+        $result = $this->service->filterAllowedMaps($this->ladder, $this->qmPlayers(...$players), $this->maps([1, 2, 3]));
 
         $this->assertSame([1], $this->tiersOf($result));
     }
@@ -307,7 +304,7 @@ class TeamMapTierUnlockServiceTest extends TestCase
             ['match_any_map' => 0, 'team_max_map_tier' => 2],
         ]);
 
-        $result = $this->service->filterAllowedMaps($this->ladder, $this->entries(...$players), $this->maps([1, 2, 3]));
+        $result = $this->service->filterAllowedMaps($this->ladder, $this->qmPlayers(...$players), $this->maps([1, 2, 3]));
 
         $this->assertSame([1, 2], $this->tiersOf($result));
     }
@@ -315,12 +312,12 @@ class TeamMapTierUnlockServiceTest extends TestCase
     public function test_allowed_maps_use_at_most_one_query(): void
     {
         $players = $this->four([40, 40, 40, 3]);
-        $entries = $this->entries(...$players);
+        $qmPlayers = $this->qmPlayers(...$players);
         $maps = $this->maps([0, 1, 1, 2, 3]);
 
         DB::enableQueryLog();
         DB::flushQueryLog();
-        $this->service->filterAllowedMaps($this->ladder, $entries, $maps);
+        $this->service->filterAllowedMaps($this->ladder, $qmPlayers, $maps);
         $count = count(DB::getQueryLog());
         DB::disableQueryLog();
 
@@ -333,7 +330,7 @@ class TeamMapTierUnlockServiceTest extends TestCase
         $others = [$this->player('o1', 40), $this->player('o2', 40), $this->player('o3', 40)];
         Log::spy();
 
-        $this->service->filterAllowedMaps($this->ladder, $this->entries($newbie, ...$others), $this->maps([1, 2]));
+        $this->service->filterAllowedMaps($this->ladder, $this->qmPlayers($newbie, ...$others), $this->maps([1, 2]));
 
         Log::shouldHaveReceived('debug')->withArgs(fn ($m) => str_contains($m, 'newbie') && str_contains($m, '3 games') && str_contains($m, 'max tier 1'))->once();
         Log::shouldHaveReceived('debug')->withArgs(fn ($m) => str_contains($m, 'match max tier 1'))->once();

@@ -6,6 +6,7 @@ use App\Models\Ladder;
 use App\Models\Player;
 use App\Models\PlayerAlert;
 use App\Models\QmMap;
+use App\Models\QmMatchPlayer;
 use App\Models\TeamMapTierNotice;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -22,10 +23,10 @@ class TeamMapTierUnlockService
      * Common maps the match players may play on this ladder.
      * Returns $maps unchanged (no queries) when the ladder's threshold is 0 or lower.
      *
-     * @param Collection $players match players only (QmQueueEntry, no observers)
-     * @param Collection $maps    result of getCommonMapsForPlayers
+     * @param Collection|QmMatchPlayer[] $qmPlayers match players only, no observers
+     * @param Collection|QmMap[] $maps maps every player accepts
      */
-    public function filterAllowedMaps(Ladder $ladder, Collection $players, Collection $maps): Collection
+    public function filterAllowedMaps(Ladder $ladder, Collection $qmPlayers, Collection $maps): Collection
     {
         $threshold = (int) ($ladder->qmLadderRules?->team_map_unlock_games ?? 0);
         if ($threshold <= 0)
@@ -33,16 +34,16 @@ class TeamMapTierUnlockService
             return $maps;
         }
 
-        $users = $players->map(fn ($e) => $e->qmPlayer?->player?->user)->filter()->values();
+        $users = $qmPlayers->map(fn (QmMatchPlayer $qmPlayer) => $qmPlayer->player?->user)->filter()->values();
         $games = $this->countLifetimeGames($ladder, $users);
 
         $allUnlocked = true;
         $allAnyMap = true;
         $maxTiers = [];
 
-        foreach ($players as $entry)
+        foreach ($qmPlayers as $qmPlayer)
         {
-            $user = $entry->qmPlayer?->player?->user;
+            $user = $qmPlayer->player?->user;
             $settings = $user?->userSettings;
             $playerGames = $user ? ($games[$user->id] ?? 0) : 0;
             $preference = $settings?->team_max_map_tier;
@@ -58,7 +59,7 @@ class TeamMapTierUnlockService
             }
             $maxTiers[] = $playerMax;
 
-            $name = $entry->qmPlayer?->player?->username ?? 'unknown';
+            $name = $qmPlayer->player?->username ?? 'unknown';
             Log::debug("  Map tiers: {$name} has {$playerGames} games (unlock at {$threshold}), preference "
                 . ($preference === null ? 'all maps' : $preference) . ", player max tier "
                 . ($playerMax === null ? 'unlimited' : $playerMax));
