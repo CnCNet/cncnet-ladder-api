@@ -6,6 +6,7 @@ use App\Helpers\GameHelper;
 use App\Models\Ladder;
 use App\Models\LadderHistory;
 use App\Models\MapPool;
+use App\Models\MapSideString;
 use App\Models\PlayerGameReport;
 use App\Models\QmMap;
 use App\Models\QmMatchPlayer;
@@ -18,9 +19,6 @@ use Illuminate\Support\Facades\Log;
  */
 class QmMapPickerService
 {
-    /** Value in a player's map_sides meaning the map is vetoed. */
-    private const REJECTED_SIDE = -2;
-
     /** Descriptions that mark map pool entries which are not real maps. */
     private const PLACEHOLDER_MARKERS = [
         'Map Info',
@@ -80,7 +78,7 @@ class QmMapPickerService
                     $playerMapSides = $qmPlayer->map_side_array();
 
                     $accepted = array_key_exists($qmMap->bit_idx, $playerMapSides)
-                        && $playerMapSides[$qmMap->bit_idx] > self::REJECTED_SIDE
+                        && $playerMapSides[$qmMap->bit_idx] > MapSideString::VETOED
                         && in_array($playerMapSides[$qmMap->bit_idx], $qmMap->sides_array());
 
                     if (!$accepted)

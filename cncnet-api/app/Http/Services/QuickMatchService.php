@@ -9,6 +9,7 @@ use App\Models\Game;
 use App\Models\IpAddress;
 use App\Models\Ladder;
 use App\Models\LadderHistory;
+use App\Models\MapSideString;
 use App\Models\QmMap;
 use App\Models\QmMatch;
 use App\Models\QmMatchPlayer;
@@ -73,7 +74,7 @@ class QuickMatchService
 
         if ($request->map_sides)
         {
-            $qmPlayer->map_sides_id = \App\Models\MapSideString::findValue(join(',', $request->map_sides))->id;
+            $qmPlayer->map_sides_id = MapSideString::findValue(join(',', $request->map_sides))->id;
         }
 
         if ($request->client_version)
@@ -639,7 +640,7 @@ class QuickMatchService
             $qmPlayer->actual_side = $psides[$qmMap->bit_idx];
         }
 
-        if ($qmPlayer->actual_side < -1)
+        if ($qmPlayer->actual_side <= MapSideString::VETOED)
         {
             $qmPlayer->actual_side = $qmPlayer->chosen_side;
         }
@@ -855,7 +856,7 @@ class QuickMatchService
                 $otherQmPlayer->actual_side = $osides[$qmMap->bit_idx];
             }
 
-            if ($otherQmPlayer->actual_side  < -1)
+            if ($otherQmPlayer->actual_side <= MapSideString::VETOED)
             {
                 $otherQmPlayer->actual_side = $otherQmPlayer->chosen_side;
             }
@@ -1031,7 +1032,7 @@ class QuickMatchService
             if (count($osides) > $qmMap->bit_idx)
                 $otherQmPlayer->actual_side = $osides[$qmMap->bit_idx];
 
-            if ($otherQmPlayer->actual_side  < -1)
+            if ($otherQmPlayer->actual_side <= MapSideString::VETOED)
             {
                 $otherQmPlayer->actual_side = $otherQmPlayer->chosen_side;
             }
@@ -1143,7 +1144,7 @@ class QuickMatchService
             $qmPlayerFresh->actual_side = $psides[$qmMap->bit_idx];
         }
 
-        if ($qmPlayerFresh->actual_side < -1)
+        if ($qmPlayerFresh->actual_side <= MapSideString::VETOED)
         {
             $qmPlayerFresh->actual_side = $qmPlayerFresh->chosen_side;
         }
@@ -1359,7 +1360,7 @@ class QuickMatchService
             }
 
 
-            if ($qmPlayer->actual_side  < -1)
+            if ($qmPlayer->actual_side <= MapSideString::VETOED)
             {
                 $qmPlayer->actual_side = $qmPlayer->chosen_side;
             }
