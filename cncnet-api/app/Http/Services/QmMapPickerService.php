@@ -31,6 +31,8 @@ class QmMapPickerService
     // TODO set the ELO threshold as a qm ladder rules configurable value
     private const ELO_BEGINNER_THRESHOLD = 1200;
 
+    // TODO store which maps do not work with the AI in the model (e.g. a flag on qm_maps)
+    // instead of relying on a hardcoded map pool id, which only covers Blitz
     /** Map pool listing the Blitz maps that work with the AI. */
     private const BLITZ_AI_MAP_POOL_ID = 63;
 
