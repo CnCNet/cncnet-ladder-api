@@ -3,6 +3,7 @@
 namespace App\Extensions\Qm\Matchup;
 
 use App\Models\Game;
+use App\Models\QmMap;
 use App\Models\QmQueueEntry;
 use App\Models\QmLadderRules;
 use Illuminate\Support\Collection;
@@ -141,17 +142,14 @@ class TeamMatchupHandler extends BaseMatchupHandler
 
         $players = $teamAPlayers->merge($teamBPlayers);
 
-        $commonQmMaps = $this->quickMatchService->getCommonMapsForPlayers($ladder, $players);
-        $mapCount = count($commonQmMaps);
+        $qmMap = $this->quickMatchService->mapPicker->pickMap($this->history, $players->map->qmPlayer);
 
-        if ($mapCount < 1)
+        if ($qmMap === null)
         {
             Log::info("  MATCH FAILED: No common maps available between all players");
             Log::info("=== TeamMatchup END for {$playerInQueue} - NO MATCH ===\n");
             return;
         }
-
-        Log::debug("  Map validation: {$mapCount} common maps available");
 
         // Add observers to the match if there is any (maximum of one observer per match)
         // Priority 1: observe_only players
@@ -207,29 +205,18 @@ class TeamMatchupHandler extends BaseMatchupHandler
         Log::info("  MATCH CREATED: All validations passed, creating match...");
 
         // Start the match with all other players and other observers if there is any
-        $qmMatch = $this->createTeamMatch($commonQmMaps, $teamAPlayers, $teamBPlayers, $observers, $stats);
+        $qmMatch = $this->createTeamMatch($qmMap, $teamAPlayers, $teamBPlayers, $observers, $stats);
 
         $mapName = $qmMatch->map->description ?? 'Unknown';
         Log::info("  Map selected: {$mapName}");
         Log::info("=== TeamMatchup END for {$playerInQueue} - MATCH CREATED ===\n");
     }
 
-    private function createTeamMatch(Collection $maps, Collection $teamAPlayers, Collection $teamBPlayers, Collection $observers, array $stats): \App\Models\QmMatch
+    private function createTeamMatch(QmMap $qmMap, Collection $teamAPlayers, Collection $teamBPlayers, Collection $observers, array $stats): \App\Models\QmMatch
     {
-
-        // filter out placeholder maps
-        $filteredMaps = $maps->filter(function ($map)
-        {
-            return
-                !strpos($map->description, 'Map Info')
-                && !strpos($map->description, 'Map Guide')
-                && !strpos($map->description, 'Ladder Guide')
-                && !strpos($map->description, 'Ladder Rules');
-        });
-
         return $this->quickMatchService->createTeamQmMatch(
             $this->history,
-            $filteredMaps,
+            $qmMap,
             $teamAPlayers,
             $teamBPlayers,
             $observers,
