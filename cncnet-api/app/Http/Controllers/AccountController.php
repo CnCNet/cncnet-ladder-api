@@ -7,6 +7,7 @@ use App\Http\Services\AvatarService;
 use App\Http\Services\LadderService;
 use App\Http\Services\PlayerService;
 use App\Models\EmailVerification;
+use App\Models\Ladder;
 use App\Models\PlayerActiveHandle;
 use App\Models\User;
 use App\Rules\EmojiString;
@@ -315,7 +316,42 @@ class AccountController extends Controller
 
         $deletionScheduledFor = app(AccountDeletionService::class)->pendingUntil($user);
 
-        return view('auth.account-settings', compact('user', 'userSettings', 'tabs', 'activeTab', 'avatarMaxKb', 'deletionScheduledFor'));
+        $tierService = app(\App\Http\Services\TeamMapTierUnlockService::class);
+        $teamMapUnlockProgress = Ladder::where('private', false)
+            ->whereHas('qmLadderRules', fn ($q) => $q->where('team_map_unlock_games', '>', 0))
+            ->with('qmLadderRules')->orderBy('name')->get()
+            ->map(fn ($ladder) => (object) [
+                'name' => $ladder->name,
+                'threshold' => (int) $ladder->qmLadderRules->team_map_unlock_games,
+                'games' => $tierService->countLifetimeGames($ladder, collect([$user]))[$user->id] ?? 0,
+            ]);
+
+        [$limited2v2Ladders, $locked2v2Ladders] = $this->flagged2v2Ladders($userSettings);
+
+        return view('auth.account-settings', compact('user', 'userSettings', 'tabs', 'activeTab', 'avatarMaxKb', 'deletionScheduledFor', 'teamMapUnlockProgress', 'limited2v2Ladders', 'locked2v2Ladders'));
+    }
+
+    /**
+     * Public 2v2 ladders split into those with limited matchmaking and those locked for a flagged user.
+     * Both are empty when the user is not flagged.
+     *
+     * @return array{0: \Illuminate\Support\Collection, 1: \Illuminate\Support\Collection}
+     */
+    private function flagged2v2Ladders(UserSettings $userSettings): array
+    {
+        if (!$userSettings->isRanked2v2Locked())
+        {
+            return [collect(), collect()];
+        }
+
+        return Ladder::where('ladder_type', Ladder::TWO_VS_TWO)
+            ->where('private', false)
+            ->whereHas('qmLadderRules')
+            ->with('qmLadderRules')
+            ->orderBy('name')
+            ->get()
+            ->partition(fn (Ladder $ladder) => $ladder->restrictedEloRange() > 0)
+            ->all();
     }
 
     /**
@@ -390,6 +426,7 @@ class AccountController extends Controller
             ],
             'user_emoji' => ['nullable', 'string', new EmojiString(3)],
             'observer_mode' => ['nullable', 'string'],
+            'team_max_map_tier' => ['nullable', 'integer', 'in:1,2'],
         ], [
             'discord_profile.unique' => 'This discord profile is already being used by another user.',
         ]);
@@ -407,6 +444,11 @@ class AccountController extends Controller
                 {
                     $userSettings->{$field} = $request->boolean($field);
                 }
+            }
+
+            if ($request->has('team_max_map_tier'))
+            {
+                $userSettings->team_max_map_tier = $request->filled('team_max_map_tier') ? (int) $request->input('team_max_map_tier') : null;
             }
 
             $userSettings->applyObserverMode($user, $request->input('observer_mode'), 'web');

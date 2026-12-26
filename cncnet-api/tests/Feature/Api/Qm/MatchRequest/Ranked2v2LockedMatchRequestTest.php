@@ -34,7 +34,7 @@ class Ranked2v2LockedMatchRequestTest extends TestCase
 
     private function lockUser(User $user): void
     {
-        UserSettings::where('user_id', $user->id)->update(['allow_2v2_ladders' => false]);
+        UserSettings::where('user_id', $user->id)->update(['unrestricted_2v2' => false]);
     }
 
     private function qm()

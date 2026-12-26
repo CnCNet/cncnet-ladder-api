@@ -37,12 +37,12 @@ class QmMapPickerService
     private const BLITZ_AI_MAP_POOL_ID = 63;
 
     /**
-     * Pick the map for a match: one every player accepts, that none of them played
-     * recently (qm_ladder_rules.reduce_map_repeats), chosen by the ladder's map picker rule.
+     * Pick the map for a match: one every player accepts and has unlocked, that none of them
+     * played recently (qm_ladder_rules.reduce_map_repeats), chosen by the ladder's map picker rule.
      *
      * @param Collection|QmMatchPlayer[] $qmPlayers human players of the match, no observers
      * @param bool $againstAi only pick maps that work with the AI
-     * @return QmMap|null null when there is no map every player accepts
+     * @return QmMap|null null when there is no map every player accepts and has unlocked
      */
     public function pickMap(LadderHistory $history, Collection $qmPlayers, bool $againstAi = false): ?QmMap
     {
@@ -52,6 +52,8 @@ class QmMapPickerService
         {
             $maps = $this->withoutAiIncompatibleMaps($history->ladder, $maps);
         }
+
+        $maps = $this->withoutLockedTierMaps($history->ladder, $maps, $qmPlayers);
 
         if ($maps->isEmpty())
         {
@@ -130,6 +132,31 @@ class QmMapPickerService
         }
 
         return $filtered;
+    }
+
+    /**
+     * On team ladders, keep only the map tiers every player has unlocked
+     * (qm_ladder_rules.team_map_unlock_games).
+     *
+     * @param Collection|QmMap[] $maps
+     * @param Collection|QmMatchPlayer[] $qmPlayers
+     * @return Collection|QmMap[]
+     */
+    private function withoutLockedTierMaps(Ladder $ladder, Collection $maps, Collection $qmPlayers): Collection
+    {
+        if ($maps->isEmpty() || $ladder->clans_allowed || $ladder->qmLadderRules->player_count <= 2)
+        {
+            return $maps;
+        }
+
+        $allowed = app(TeamMapTierUnlockService::class)->filterAllowedMaps($ladder, $qmPlayers, $maps);
+
+        if ($allowed->isEmpty())
+        {
+            Log::info("QmMapPickerService ** No common maps left within the allowed map tiers");
+        }
+
+        return $allowed;
     }
 
     /**
@@ -273,7 +300,7 @@ class QmMapPickerService
     }
 
     /**
-     * ELO picker: players below the ELO threshold get a tier 1 map when there is one.
+     * ELO picker: players at or below the ELO threshold (new players start at it) get a tier 1 map when there is one.
      * Maps without a tier are never picked, unless no map has one.
      *
      * @param Collection|QmMap[] $maps
@@ -290,7 +317,7 @@ class QmMapPickerService
 
         $tier1 = $tiered->filter(fn(QmMap $map) => (int) $map->map_tier === 1)->values();
 
-        $candidates = (!$matchAnyMap && $elo < self::ELO_BEGINNER_THRESHOLD && $tier1->isNotEmpty())
+        $candidates = (!$matchAnyMap && $elo <= self::ELO_BEGINNER_THRESHOLD && $tier1->isNotEmpty())
             ? $tier1
             : $tiered;
 

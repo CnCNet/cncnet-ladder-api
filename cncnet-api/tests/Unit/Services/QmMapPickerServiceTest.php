@@ -246,6 +246,15 @@ class QmMapPickerServiceTest extends TestCase
         $this->assertPicks([0, 1, 2], $history, $this->player(elo: 1500), $this->player(elo: 1500));
     }
 
+    public function test_elo_pick_treats_the_default_rating_as_a_beginner(): void
+    {
+        $history = $this->history([$this->map(0, 1), $this->map(1, 2), $this->map(2, 3)], elo: true);
+
+        $this->assertPicks([0], $history, $this->player(elo: 1200));
+        $this->assertPicks([0, 1, 2], $history, $this->player(elo: 1201));
+        $this->assertPicks([0, 1, 2], $history, $this->player(elo: 1200, anyMap: true));
+    }
+
     public function test_any_map_setting_only_counts_when_every_player_has_it(): void
     {
         $maps = [$this->map(0, 1), $this->map(1, 2), $this->map(2, 3)];
