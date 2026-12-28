@@ -1213,7 +1213,7 @@ class ApiLadderController extends Controller
             $index = 0;
             foreach ($map_sides as $side)
             {
-                if ($side == -2)
+                if ($side == \App\Models\MapSideString::VETOED)
                 {
                     if (!array_key_exists($index, $map_vetos_raw))
                         $map_vetos_raw[$index] = 1;
@@ -1252,7 +1252,7 @@ class ApiLadderController extends Controller
             $index = 0;
             foreach ($map_sides as $side)
             {
-                if ($side == -2)
+                if ($side == \App\Models\MapSideString::VETOED)
                 {
                     if (!array_key_exists($index, $map_vetos_raw))
                         $map_vetos_raw[$index] = 1;
