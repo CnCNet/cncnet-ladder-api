@@ -39,6 +39,9 @@ class ReplayFileReader
     ];
     public const EVENT_RESPONSE_TIME2 = 0x30;
     public const EVENT_CHAT_FINGERPRINT = 0x31;
+    // The switch into low lag mode. The spawner stores its own types without a length, so each one it
+    // adds needs its length in payloadLength().
+    public const EVENT_HOST_CLOCKED_SWITCH = 0x32;
 
     // Frame block tags.
     private const BLOCK_END = 0;
@@ -628,6 +631,7 @@ class ReplayFileReader
         {
             self::EVENT_RESPONSE_TIME2 => 2,
             self::EVENT_CHAT_FINGERPRINT => 16,
+            self::EVENT_HOST_CLOCKED_SWITCH => 5,
             default => -1,
         };
     }
