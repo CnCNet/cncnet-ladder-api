@@ -47,6 +47,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->daily();
         $schedule->command('prune_stats')
             ->daily();
+        $schedule->command('QmQueueSessions:prune')
+            ->daily();
         $schedule->command('update_player_cache')
             ->hourly();
         // $schedule->command('update_clan_cache')

@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Http\Controllers\ApiQuickMatchController;
+use App\Http\Services\QmQueueSessionService;
 use Illuminate\Console\Command;
 
 class ClearInactiveQueueEntries extends Command
@@ -41,5 +42,7 @@ class ClearInactiveQueueEntries extends Command
     {
         $controller = new ApiQuickMatchController();
         $controller->prunePlayersInQueue();
+
+        app(QmQueueSessionService::class)->closeOrphaned();
     }
 }

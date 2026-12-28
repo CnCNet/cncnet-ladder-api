@@ -66,6 +66,16 @@ class QmMapPickerService
     }
 
     /**
+     * Whether any map suits every player, before map tier locks. Tells why pickMap() returned null.
+     *
+     * @param Collection|QmMatchPlayer[] $qmPlayers human players of the match, no observers
+     */
+    public function sharesMap(Ladder $ladder, Collection $qmPlayers): bool
+    {
+        return $this->commonMaps($ladder, $qmPlayers)->isNotEmpty();
+    }
+
+    /**
      * Playable maps of the ladder's pool that every given player accepts.
      * Placeholder entries ("Map Info", "Ladder Rules", ...) are left out.
      *
