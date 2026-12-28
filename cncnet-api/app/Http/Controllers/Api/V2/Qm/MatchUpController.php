@@ -15,7 +15,6 @@ use App\Jobs\Qm\FindOpponentJob;
 use App\Models\Game;
 use App\Models\IpAddress;
 use App\Models\Ladder;
-use App\Models\MapPool;
 use App\Models\Player;
 use App\Models\QmCanceledMatch;
 use App\Models\QmConnectionStats;
@@ -233,6 +232,38 @@ class MatchUpController
     }
 
     /**
+     * Match the player with the AI, if they are due for it.
+     *
+     * @return JsonResponse|null null when they are not due or accept no map: they keep looking for a human opponent
+     */
+    private function tryAiMatch(Request $request, Ladder $ladder, Player $player, QmMatchPlayer $qmPlayer): ?JsonResponse
+    {
+        if (!$this->playerService->checkPlayerShouldMatchAI($request, $player, $ladder, $qmPlayer))
+        {
+            return null;
+        }
+
+        $qmMap = $this->quickMatchService->mapPicker->pickMap($ladder->currentHistory(), collect([$qmPlayer]), againstAi: true);
+        if ($qmMap === null)
+        {
+            return null;
+        }
+
+        // Delete player from queue if they were in one.
+        if (isset($qmPlayer->qEntry))
+        {
+            $qmPlayer->qEntry->delete();
+        }
+
+        $qmMatch = $this->quickMatchService->createQmAIMatch($qmPlayer, LeagueHelper::CONTENDERS_LEAGUE, $qmMap, Game::GAME_TYPE_1VS1_AI);
+
+        $spawnStruct = QuickMatchSpawnService::createSpawnStruct($qmMatch, $qmPlayer, $ladder, $ladder->qmLadderRules);
+        $spawnStruct = QuickMatchSpawnService::addQuickMatchAISpawnIni($spawnStruct, $ladder, AIHelper::BRUTAL_AI);
+
+        return response()->json($spawnStruct);
+    }
+
+    /**
      * This matchup system is restful, a player will have to check in to see if there is a matchup waitin.
      * If there is already a matchup then all these top level ifs will fall through and the game info will be sent.
      * Else we'll try to set up a match.
@@ -307,37 +338,16 @@ class MatchUpController
 
         $alert = $this->quickMatchService->checkForAlerts($ladder, $player);
 
-        // Check if the player should now match the AI
-        if ($this->playerService->checkPlayerShouldMatchAI($request, $player, $ladder, $qmPlayer))
+        $aiMatch = $this->tryAiMatch($request, $ladder, $player, $qmPlayer);
+        if ($aiMatch !== null)
         {
-            // Delete player from queue if they were in one.
-            if (isset($qmPlayer->qEntry))
-            {
-                $qmPlayer->qEntry->delete();
-            }
-
-            // Exclude certain maps that do not work with AI well for Blitz
-            if ($ladder->abbreviation === GameHelper::$GAME_BLITZ)
-            {
-                $maps = MapPool::find(63)->maps;
-            }
-            else
-            {
-                $maps = $ladder->mapPool->maps;
-            }
-
-            $qmMatch = $this->quickMatchService->createQmAIMatch($qmPlayer, LeagueHelper::CONTENDERS_LEAGUE, $maps, Game::GAME_TYPE_1VS1_AI);
-
-            $spawnStruct = QuickMatchSpawnService::createSpawnStruct($qmMatch, $qmPlayer, $ladder, $ladder->qmLadderRules);
-            $spawnStruct = QuickMatchSpawnService::addQuickMatchAISpawnIni($spawnStruct, $ladder, AIHelper::BRUTAL_AI);
-
             $duration = round(microtime(true) - $startTime, 1);
             Log::info("onMatchMeUp exit: ai match | duration: {$duration} seconds", [
                 'player_id' => $player->id,
                 'username' => $player->username,
                 'ladder' => $ladder->abbreviation
             ]);
-            return response()->json($spawnStruct);
+            return $aiMatch;
         }
 
 

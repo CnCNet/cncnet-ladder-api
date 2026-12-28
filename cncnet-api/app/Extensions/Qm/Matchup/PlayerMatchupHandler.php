@@ -61,17 +61,9 @@ class PlayerMatchupHandler extends BaseMatchupHandler
         // Get a collection with all actual players that will be matched together
         $players = $matchedOpponents->concat([$this->qmQueueEntry]);
 
-        // Find maps common to all actual players
-        $commonQmMaps = $this->quickMatchService->getCommonMapsForPlayers($ladder, $players);
+        $qmMap = $this->quickMatchService->mapPicker->pickMap($this->history, $players->map->qmPlayer);
 
-        // Remove the recent maps from $commonQmMaps if reduce_map_repeats is active
-        $mapRepeats = $ladder->qmLadderRules->reduce_map_repeats;
-        if ($mapRepeats > 0 && $mapRepeats < $ladder->mapPool->maps->count())
-        {
-            $commonQmMaps = $this->quickMatchService->filterOutRecentsMaps($this->history, $commonQmMaps, $players);
-        }
-
-        if (count($commonQmMaps) < 1)
+        if ($qmMap === null)
         {
             Log::info("FindOpponent ** No common maps available for ladder: $ladder->abbreviation, player: $playerName");
             return;
@@ -90,6 +82,6 @@ class PlayerMatchupHandler extends BaseMatchupHandler
         }
 
         // Start the match with all other players and other observers if there is any
-        $this->createMatch($commonQmMaps, $matchedOpponents);
+        $this->createMatch($qmMap, $matchedOpponents);
     }
 }

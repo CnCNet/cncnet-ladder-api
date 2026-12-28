@@ -176,10 +176,10 @@ class ClanMatchupHandler extends BaseMatchupHandler
         Log::info("ClanMatchUpHandler ** Player count for matchup: Ready: " . $playersReadyCount . "  Required: " . $playerCountForMatchup);
         Log::info("ClanMatchUpHandler ** Observers count for matchup: " . $observersQmQueueEntries->count());
 
-        // Find common maps of all players
-        $commonQmMaps = $this->quickMatchService->getCommonMapsForPlayers($ladder, $readyQmQueueEntries->concat([$this->qmQueueEntry]));
+        $players = $readyQmQueueEntries->concat([$this->qmQueueEntry]);
+        $qmMap = $this->quickMatchService->mapPicker->pickMap($this->history, $players->map->qmPlayer);
 
-        if (count($commonQmMaps) <= 0) {
+        if ($qmMap === null) {
             Log::info("ClanMatchUpHandler ** 0 commonQmMaps found, exiting...");
             return;
         }
@@ -194,7 +194,7 @@ class ClanMatchupHandler extends BaseMatchupHandler
         });
 
         $this->createMatch(
-            $commonQmMaps,
+            $qmMap,
             $readyQmQueueEntries
         );
 

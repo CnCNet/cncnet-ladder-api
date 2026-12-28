@@ -4,6 +4,7 @@ namespace App\Extensions\Qm\Matchup;
 
 use App\Http\Services\QuickMatchService;
 use App\Models\LadderHistory;
+use App\Models\QmMap;
 use App\Models\QmMatchPlayer;
 use App\Models\QmQueueEntry;
 use Illuminate\Support\Collection;
@@ -30,27 +31,14 @@ abstract class BaseMatchupHandler
         $this->matchHasObservers = $this->qmPlayer->isObserver();
     }
 
-    public function createMatch(Collection $maps, Collection $otherQMQueueEntries)
+    public function createMatch(QmMap $qmMap, Collection $otherQMQueueEntries)
     {
-        // filter out placeholder maps
-        $filteredMaps = $maps->filter(function ($map)
-        {
-            return !(
-                str_contains($map->description, 'Map Info') ||
-                str_contains($map->description, 'Map Guide') ||
-                str_contains($map->description, 'Ladder Guide') ||
-                str_contains($map->description, 'Ladder Info') ||
-                str_contains($map->description, 'Ladder Rules')
-            );
-        });
-
-
         $this->removeQueueEntry();
 
         return $this->quickMatchService->createQmMatch(
             $this->qmPlayer,
             $this->currentUserTier,
-            $filteredMaps,
+            $qmMap,
             $otherQMQueueEntries,
             $this->qmQueueEntry,
             $this->gameType
