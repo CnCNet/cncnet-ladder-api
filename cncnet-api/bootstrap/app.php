@@ -36,7 +36,14 @@ return Application::configure(basePath: dirname(__DIR__))
             'group' => \App\Http\Middleware\Group::class,
             'event.ladder' => \App\Http\Middleware\ResolveLadderEvent::class,
             'account.not_anonymized' => \App\Http\Middleware\RejectAnonymizedUser::class,
+            'no-store' => \App\Http\Middleware\NoStoreResponse::class,
         ]);
+
+        // Runs before the session, CSRF and auth checks, so their error responses get the header too.
+        $middleware->prependToPriorityList(
+            before: \Illuminate\Cookie\Middleware\EncryptCookies::class,
+            prepend: \App\Http\Middleware\NoStoreResponse::class,
+        );
 
         $middleware->web(append: [
             \App\Http\Middleware\RejectAnonymizedUser::class,

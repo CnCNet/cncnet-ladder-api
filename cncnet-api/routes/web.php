@@ -38,6 +38,19 @@ Route::group(['prefix' => 'replay', 'middleware' => 'auth'], function ()
     Route::get('/{replayId}', [\App\Http\Controllers\ReplayController::class, 'download'])->name('replay.download');
 });
 
+# Match reports. Outside the 'cache.public' ladder group below - these responses are per user.
+Route::group(['prefix' => 'match-reports/{gameId}', 'where' => ['gameId' => '[0-9]+'], 'middleware' => 'no-store'], function ()
+{
+    Route::get('/state', [\App\Http\Controllers\MatchReportController::class, 'state'])->name('match-reports.state');
+
+    Route::group(['middleware' => 'auth'], function ()
+    {
+        Route::get('/login', [\App\Http\Controllers\MatchReportController::class, 'login'])->name('match-reports.login');
+        Route::post('/', [\App\Http\Controllers\MatchReportController::class, 'store'])->name('match-reports.store');
+        Route::post('/messages', [\App\Http\Controllers\MatchReportController::class, 'storeMessage'])->name('match-reports.messages');
+    });
+});
+
 # 1vs1 Player Ladders
 Route::group(['prefix' => 'ladder/', 'middleware' => ['cache.public']], function ()
 {
