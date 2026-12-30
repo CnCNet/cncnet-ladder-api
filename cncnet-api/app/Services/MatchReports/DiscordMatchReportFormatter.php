@@ -33,23 +33,33 @@ class DiscordMatchReportFormatter
 
         $report = $message->report;
         $game = $message->thread->game;
+        $reporter = $this->reporterName($report, $game);
+        $body = $this->escape((string) $message->body);
+
+        // The thread already shows the match and the report, so a follow-up only says who wrote it.
+        if ($message->kind === MatchReportMessage::KIND_FOLLOW_UP && !$opensThread)
+        {
+            return $payload + ['content' => $this->cut("**{$reporter}:** {$body}", self::CONTENT_LIMIT)];
+        }
+
         $history = $game->ladderHistory;
         $reported = $report->reported_player_id ? Player::find($report->reported_player_id)?->username : null;
         $map = $game->qmMap?->description ?? $game->map?->name;
 
-        $embed = [
-            'title' => ($message->kind === MatchReportMessage::KIND_FOLLOW_UP ? 'Follow-up - ' : '') . "Game {$game->id}",
-            'url' => route('ladder.game', [$history->short, $history->ladder->abbreviation, $game->id]),
-            'fields' => [
-                $this->field('Players', $this->reports->players($game)->map(fn ($name) => $this->escape($name))->implode(', ') ?: 'Unknown'),
-                $this->field('Reported player', $reported !== null ? $this->escape($reported) : 'Not applicable'),
-                $this->field('Map', $this->escape((string) $map) ?: 'Unknown'),
-                $this->field('Tag', $report->tagLabel()),
-                $this->field('Reporter', $this->reporterName($report, $game)),
-            ],
-        ];
+        $players = $this->field('Players', $this->reports->players($game)->map(fn ($name) => $this->escape($name))->implode(', ') ?: 'Unknown');
+        $reportedPlayer = $this->field('Reported player', $reported !== null ? $this->escape($reported) : 'Not applicable');
+        $tag = $this->field('Tag', $report->tagLabel());
+        $by = $this->field('Reporter', $reporter);
 
-        $body = $this->escape((string) $message->body);
+        // Another user's report in the same thread repeats only what can differ from the first one.
+        $embed = $opensThread
+            ? [
+                'title' => "Game {$game->id}",
+                'url' => route('ladder.game', [$history->short, $history->ladder->abbreviation, $game->id]),
+                'fields' => [$players, $reportedPlayer, $this->field('Map', $this->escape((string) $map) ?: 'Unknown'), $tag, $by],
+            ]
+            : ['title' => 'Another report', 'fields' => [$reportedPlayer, $tag, $by]];
+
         if ($body !== '')
         {
             // Outside the embed, because the forum's post list only previews plain content.

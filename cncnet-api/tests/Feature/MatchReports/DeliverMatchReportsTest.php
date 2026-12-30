@@ -155,12 +155,12 @@ class DeliverMatchReportsTest extends TestCase
         $this->deliver();
         // The third waits behind the second.
         $this->deliver();
-        $this->assertSame(['first', 'second'], $this->sentBodies());
+        $this->assertSame(['first', '**alice:** second'], $this->sentBodies());
 
         $this->travel(2)->minutes();
         $this->deliver();
 
-        $this->assertSame(['first', 'second', 'second', 'third'], $this->sentBodies());
+        $this->assertSame(['first', '**alice:** second', '**alice:** second', '**alice:** third'], $this->sentBodies());
     }
 
     public function test_locked_and_deleted_threads_fail_for_good_and_other_matches_still_deliver(): void

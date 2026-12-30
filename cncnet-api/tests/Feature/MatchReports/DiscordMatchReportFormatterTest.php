@@ -56,6 +56,27 @@ class DiscordMatchReportFormatterTest extends TestCase
         $this->assertArrayNotHasKey('applied_tags', $payload);
     }
 
+    public function test_another_report_in_the_thread_repeats_only_what_can_differ(): void
+    {
+        $payload = $this->payload($this->makeReport($this->users['alice'], [], 'me too'), false);
+
+        $this->assertSame('me too', $payload['content']);
+        $this->assertSame(['Reported player', 'Tag', 'Reporter'], array_column($payload['embeds'][0]['fields'], 'name'));
+        $this->assertSame('alice', $this->field($payload, 'Reporter'));
+    }
+
+    public function test_a_follow_up_is_only_the_writer_and_the_text(): void
+    {
+        $report = $this->makeReport($this->users['alice']);
+        $followUp = $this->makeFollowUp($report, 'one *more* thing');
+
+        $payload = $this->payload($report, false, $followUp);
+
+        $this->assertSame('**alice:** one \\*more\\* thing', $payload['content']);
+        $this->assertArrayNotHasKey('embeds', $payload);
+        $this->assertSame(['parse' => []], $payload['allowed_mentions']);
+    }
+
     public function test_the_post_contains_the_match_details_and_message(): void
     {
         DB::table('users')->where('id', $this->users['alice']->id)->update(['alias' => 'AliceAlias']);
@@ -95,9 +116,13 @@ class DiscordMatchReportFormatterTest extends TestCase
         $report = $this->makeReport($carol, ['is_anonymous' => true]);
         $followUp = $this->makeFollowUp($report);
 
-        foreach ([$this->payload($report), $this->payload($report, false, $followUp)] as $payload)
+        $first = $this->payload($report);
+        $second = $this->payload($report, false, $followUp);
+        $this->assertSame('Anonymous', $this->field($first, 'Reporter'));
+        $this->assertSame('**Anonymous:** more', $second['content']);
+
+        foreach ([$first, $second] as $payload)
         {
-            $this->assertSame('Anonymous', $this->field($payload, 'Reporter'));
             $json = json_encode($payload);
             foreach (['CarolAlias', 'carolaccount', 'carolplayer', 'test.com', "Ladder user #{$carol->id}"] as $secret)
             {
@@ -133,6 +158,10 @@ class DiscordMatchReportFormatterTest extends TestCase
 
         $this->assertLessThanOrEqual(100, mb_strlen($payload['thread_name']));
         $this->assertSame(2000, mb_strlen($payload['content']));
+        $report = MatchReport::sole();
+        $followUp = $this->payload($report, false, $this->makeFollowUp($report, str_repeat('*', 1000)));
+        $this->assertLessThanOrEqual(2000, mb_strlen($followUp['content']));
+
         foreach ($payload['embeds'][0]['fields'] as $field)
         {
             $this->assertLessThanOrEqual(1024, mb_strlen($field['value']), $field['name']);
