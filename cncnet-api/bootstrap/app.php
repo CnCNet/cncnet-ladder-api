@@ -89,6 +89,12 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping(60)
             ->onOneServer();
 
+        // Match reports waiting for the Discord forum webhook
+        $schedule->command('match-reports:deliver')
+            ->everyMinute()
+            ->withoutOverlapping(10)
+            ->onOneServer();
+
         // Ladder event dashboards: recompute live / pending_final events
         $schedule->command('events:compute')
             ->everyFiveMinutes()
