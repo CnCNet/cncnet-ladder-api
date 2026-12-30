@@ -48,6 +48,7 @@ Route::group(['prefix' => 'match-reports/{gameId}', 'where' => ['gameId' => '[0-
         Route::get('/login', [\App\Http\Controllers\MatchReportController::class, 'login'])->name('match-reports.login');
         Route::post('/', [\App\Http\Controllers\MatchReportController::class, 'store'])->name('match-reports.store');
         Route::post('/messages', [\App\Http\Controllers\MatchReportController::class, 'storeMessage'])->name('match-reports.messages');
+        Route::get('/moderation', [\App\Http\Controllers\MatchReportController::class, 'moderation'])->name('match-reports.moderation');
     });
 });
 

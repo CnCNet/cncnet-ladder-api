@@ -1,0 +1,307 @@
+import { Modal } from "bootstrap";
+
+interface ReportState
+{
+    authenticated: boolean;
+    login_url?: string;
+    csrf_token?: string;
+    can_submit?: boolean;
+    reason?: string | null;
+    report?: { tag: string; is_anonymous: boolean; messages_left: number } | null;
+    players?: { id: number; username: string }[];
+}
+
+interface ModerationMessage
+{
+    kind: string;
+    body: string | null;
+    evidence_links: string[];
+    created_at: string;
+    status: string;
+    last_error: string | null;
+}
+
+interface ModerationData
+{
+    reports: {
+        tag: string;
+        reported_player: string | null;
+        reporter: { id: number; name: string | null };
+        is_anonymous: boolean;
+        created_at: string;
+        messages: ModerationMessage[];
+    }[];
+    notes: ModerationMessage[];
+}
+
+/**
+ * The match report control and the moderator list on the game page. All values are inserted as text.
+ */
+export class MatchReport
+{
+    private root: HTMLElement | null;
+    private state: ReportState | null = null;
+
+    constructor()
+    {
+        this.root = document.getElementById("matchReport");
+        if (this.root)
+        {
+            this.bindDialog();
+            this.loadState();
+        }
+
+        this.bindModeration();
+    }
+
+    private async getJson<T>(url: string): Promise<T | null>
+    {
+        try
+        {
+            const response = await fetch(url, { headers: { Accept: "application/json" }, credentials: "same-origin" });
+            if (!response.ok || !this.isJson(response)) return null;
+
+            return await response.json();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private isJson(response: Response): boolean
+    {
+        return (response.headers.get("Content-Type") ?? "").includes("json");
+    }
+
+    private find<T extends HTMLElement = HTMLElement>(selector: string): T
+    {
+        return this.root!.querySelector<T>(selector)!;
+    }
+
+    private async loadState(): Promise<void>
+    {
+        const state = await this.getJson<ReportState>(this.root!.dataset.stateUrl!);
+        if (state) this.render(state);
+    }
+
+    private render(state: ReportState): void
+    {
+        this.state = state;
+        const login = this.find<HTMLAnchorElement>("[data-report-login]");
+        const button = this.find<HTMLButtonElement>("[data-report-button]");
+
+        login.classList.toggle("d-none", state.authenticated);
+        button.classList.toggle("d-none", !state.authenticated);
+
+        if (!state.authenticated)
+        {
+            login.href = state.login_url ?? "";
+            this.find("[data-report-reason]").textContent = "";
+            return;
+        }
+
+        const label = state.report ? "Add message" : "Report match";
+        button.textContent = label;
+        button.disabled = !state.can_submit;
+        this.find("[data-report-title]").textContent = label;
+        this.find("[data-report-reason]").textContent = state.reason ?? "";
+
+        this.root!.querySelectorAll("[data-report-new-only]").forEach((element) =>
+        {
+            element.classList.toggle("d-none", !!state.report);
+        });
+
+        const players = this.find<HTMLSelectElement>("[name=reported_player_id]");
+        const selected = players.value;
+        players.replaceChildren(
+            ...(state.players ?? []).map((player) => new Option(player.username, String(player.id))),
+            new Option("Not applicable", ""),
+        );
+        players.value = selected;
+        if (players.selectedIndex < 0) players.selectedIndex = 0;
+    }
+
+    private bindDialog(): void
+    {
+        const modal = this.find("#matchReportModal");
+        const tag = this.find<HTMLSelectElement>("[name=tag]");
+
+        this.find("[data-report-button]").addEventListener("click", () =>
+        {
+            this.showErrors([]);
+            this.find("[data-report-success]").textContent = "";
+            Modal.getOrCreateInstance(modal).show();
+        });
+
+        tag.addEventListener("change", () =>
+        {
+            this.find("[data-report-griefing]").classList.toggle("d-none", tag.value !== "griefing");
+        });
+
+        this.find<HTMLFormElement>("[data-report-form]").addEventListener("submit", (event) =>
+        {
+            event.preventDefault();
+            this.submit();
+        });
+    }
+
+    private async submit(): Promise<void>
+    {
+        const form = this.find<HTMLFormElement>("[data-report-form]");
+        const send = this.find<HTMLButtonElement>("[data-report-submit]");
+        const followUp = !!this.state?.report;
+
+        const body: Record<string, unknown> = {
+            message: this.find<HTMLTextAreaElement>("[name=message]").value,
+            evidence_links: Array.from(this.root!.querySelectorAll<HTMLInputElement>("[data-report-link]"))
+                .map((input) => input.value.trim())
+                .filter((value) => value !== ""),
+        };
+
+        if (!followUp)
+        {
+            const player = this.find<HTMLSelectElement>("[name=reported_player_id]").value;
+            body.reported_player_id = player === "" ? null : Number(player);
+            body.tag = this.find<HTMLSelectElement>("[name=tag]").value;
+            body.anonymous = this.find<HTMLInputElement>("[name=anonymous]").checked;
+        }
+
+        send.disabled = true;
+        this.showErrors([]);
+
+        try
+        {
+            const response = await fetch(followUp ? this.root!.dataset.messageUrl! : this.root!.dataset.reportUrl!, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    Accept: "application/json",
+                    "Content-Type": "application/json",
+                    "X-CSRF-TOKEN": this.state?.csrf_token ?? "",
+                },
+                body: JSON.stringify(body),
+            });
+
+            if (response.status === 401 || !this.isJson(response))
+            {
+                this.hideDialog();
+                await this.loadState();
+                return;
+            }
+
+            const data = await response.json();
+
+            if (response.ok)
+            {
+                this.hideDialog();
+                form.reset();
+                this.find("[data-report-griefing]").classList.add("d-none");
+                this.render(data);
+                this.find("[data-report-success]").textContent = "Your report was sent to the moderators.";
+                return;
+            }
+
+            const fieldErrors = Object.values<string[]>(data.errors ?? {}).flat();
+            this.showErrors(fieldErrors.length ? fieldErrors : [data.message || "The report could not be sent."]);
+
+            // Someone else's tab may have reported already, or the session token expired.
+            if (response.status === 409 || response.status === 419) await this.loadState();
+        }
+        catch
+        {
+            this.showErrors(["The report could not be sent. Try again."]);
+        }
+        finally
+        {
+            send.disabled = false;
+        }
+    }
+
+    private hideDialog(): void
+    {
+        Modal.getOrCreateInstance(this.find("#matchReportModal")).hide();
+    }
+
+    private showErrors(errors: string[]): void
+    {
+        const box = this.find("[data-report-errors]");
+        box.replaceChildren(...errors.map((error) => this.element("div", error)));
+        box.classList.toggle("d-none", errors.length === 0);
+    }
+
+    private bindModeration(): void
+    {
+        const tools = document.getElementById("adminTools");
+        const list = document.getElementById("matchReportModeration");
+        if (!tools || !list) return;
+
+        tools.addEventListener("show.bs.collapse", async (event) =>
+        {
+            // Collapses nested inside the tools bubble the same event.
+            if (event.target !== tools) return;
+
+            const data = await this.getJson<ModerationData>(list.dataset.url!);
+            if (data) this.renderModeration(list, data);
+            else list.replaceChildren(this.element("p", "Match reports could not be loaded."));
+        });
+    }
+
+    private renderModeration(list: HTMLElement, data: ModerationData): void
+    {
+        const nodes: HTMLElement[] = [this.element("h5", "Match reports")];
+
+        if (data.reports.length === 0) nodes.push(this.element("p", "This match has not been reported."));
+
+        for (const report of data.reports)
+        {
+            const card = this.element("div", "", "card card-body mb-3 text-start");
+            const reporter = `${report.reporter.name ?? "Unknown"} (user #${report.reporter.id})`;
+            card.append(
+                this.element("strong", `${report.tag} - ${report.reported_player ?? "Not applicable"}`),
+                this.element("div", `Reporter: ${reporter}${report.is_anonymous ? " - anonymous" : ""}`),
+                ...report.messages.map((message) => this.moderationMessage(message)),
+            );
+            nodes.push(card);
+        }
+
+        for (const note of data.notes) nodes.push(this.moderationMessage(note));
+
+        list.replaceChildren(...nodes);
+    }
+
+    private moderationMessage(message: ModerationMessage): HTMLElement
+    {
+        const block = this.element("div", "", "border-top mt-2 pt-2");
+        const reason = message.last_error ? `: ${message.last_error}` : "";
+        const when = new Date(message.created_at).toLocaleString();
+        block.append(this.element("small", `${when} - ${message.status}${reason}`, "text-muted d-block"));
+
+        const text = message.kind === "washed" ? "Game washed note" : message.body ?? "(text erased)";
+        const body = this.element("div", text);
+        body.style.whiteSpace = "pre-wrap";
+        block.append(body);
+
+        for (const url of message.evidence_links)
+        {
+            const link = document.createElement("a");
+            if (/^https?:\/\//i.test(url)) link.href = url;
+            link.textContent = url;
+            link.target = "_blank";
+            link.rel = "noopener nofollow";
+            link.className = "d-block text-break";
+            block.append(link);
+        }
+
+        return block;
+    }
+
+    private element(tag: string, text: string, className = ""): HTMLElement
+    {
+        const element = document.createElement(tag);
+        element.textContent = text;
+        element.className = className;
+
+        return element;
+    }
+}
