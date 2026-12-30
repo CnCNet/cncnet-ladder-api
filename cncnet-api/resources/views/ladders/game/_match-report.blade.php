@@ -29,9 +29,8 @@
                     <div data-report-new-only>
                         <div class="mb-4">
                             <label for="matchReportPlayer" class="form-label">Who are you reporting?</label>
-                            <select id="matchReportPlayer" name="reported_player_id" class="form-select" required
+                            <select id="matchReportPlayer" name="reported_player_id" class="form-select"
                                 aria-describedby="matchReportPlayerError">
-                                <option value="" selected disabled>Choose a player</option>
                                 <option value="none">Not applicable</option>
                             </select>
                             <div class="invalid-feedback" id="matchReportPlayerError" data-report-error="reported_player_id"></div>

@@ -116,13 +116,10 @@ export class MatchReport
 
         const players = this.find<HTMLSelectElement>("[name=reported_player_id]");
         const selected = players.value;
-        // Selected by default, so resetting the form returns to it.
-        const placeholder = new Option("Choose a player", "", true, true);
-        placeholder.disabled = true;
+        // First, so it is the default: most reports are about games that did not load.
         players.replaceChildren(
-            placeholder,
-            ...(state.players ?? []).map((player) => new Option(player.username, String(player.id))),
             new Option("Not applicable", "none"),
+            ...(state.players ?? []).map((player) => new Option(player.username, String(player.id))),
         );
         players.value = selected;
         if (players.selectedIndex < 0) players.selectedIndex = 0;
@@ -211,10 +208,6 @@ export class MatchReport
         this.showErrors([]);
 
         const missing: Record<string, string[]> = {};
-        if (!followUp && !this.find<HTMLSelectElement>("[name=reported_player_id]").value)
-        {
-            missing.reported_player_id = ['Choose a player, or "Not applicable".'];
-        }
         if (!followUp && !body.tag) missing.tag = ["Choose a reason."];
         if (!String(body.message).trim()) missing.message = ["Describe what happened."];
         if (Object.keys(missing).length)
