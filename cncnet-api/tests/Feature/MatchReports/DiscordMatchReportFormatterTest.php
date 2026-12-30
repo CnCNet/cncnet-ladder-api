@@ -64,13 +64,13 @@ class DiscordMatchReportFormatterTest extends TestCase
 
         $embed = $payload['embeds'][0];
         $this->assertSame(route('ladder.game', [$this->history->short, 'tl', $this->game->id]), $embed['url']);
-        $this->assertSame('see the video', $embed['description']);
+        $this->assertSame('see the video', $payload['content']);
         $this->assertSame('alice, bob', $this->field($payload, 'Players'));
         $this->assertSame('bob', $this->field($payload, 'Reported player'));
         $this->assertNotSame('Unknown', $this->field($payload, 'Map'));
         $this->assertSame('Griefing', $this->field($payload, 'Tag'));
         $this->assertSame('AliceAlias', $this->field($payload, 'Reporter'));
-        $this->assertArrayNotHasKey('content', $payload);
+        $this->assertArrayNotHasKey('description', $embed);
     }
 
     public function test_a_reporter_without_an_alias_is_shown_by_player_name_or_user_number(): void
@@ -112,7 +112,7 @@ class DiscordMatchReportFormatterTest extends TestCase
             . 'http://e.example/[y](http://f.example)';
 
         $payload = $this->payload($this->makeReport($this->users['alice'], [], $body));
-        $text = $payload['embeds'][0]['description'];
+        $text = $payload['content'];
 
         $this->assertSame(['parse' => []], $payload['allowed_mentions']);
         $this->assertStringContainsString('\<@123\>', $text);
@@ -132,7 +132,7 @@ class DiscordMatchReportFormatterTest extends TestCase
         $payload = $this->payload($this->makeReport($this->users['alice'], [], str_repeat('*', 1000)));
 
         $this->assertLessThanOrEqual(100, mb_strlen($payload['thread_name']));
-        $this->assertSame(2000, mb_strlen($payload['embeds'][0]['description']));
+        $this->assertSame(2000, mb_strlen($payload['content']));
         foreach ($payload['embeds'][0]['fields'] as $field)
         {
             $this->assertLessThanOrEqual(1024, mb_strlen($field['value']), $field['name']);

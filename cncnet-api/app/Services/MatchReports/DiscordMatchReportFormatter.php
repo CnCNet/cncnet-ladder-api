@@ -14,7 +14,7 @@ use App\Models\User;
 class DiscordMatchReportFormatter
 {
     private const TITLE_LIMIT = 100;
-    private const DESCRIPTION_LIMIT = 4096;
+    private const CONTENT_LIMIT = 2000;
     private const FIELD_LIMIT = 1024;
 
     public function __construct(private readonly MatchReportService $reports)
@@ -52,7 +52,8 @@ class DiscordMatchReportFormatter
         $body = $this->escape((string) $message->body);
         if ($body !== '')
         {
-            $embed['description'] = $this->cut($body, self::DESCRIPTION_LIMIT);
+            // Outside the embed, because the forum's post list only previews plain content.
+            $payload['content'] = $this->cut($body, self::CONTENT_LIMIT);
         }
         $payload['embeds'] = [$embed];
 

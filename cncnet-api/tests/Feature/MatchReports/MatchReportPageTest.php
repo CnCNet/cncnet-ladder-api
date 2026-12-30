@@ -58,6 +58,7 @@ class MatchReportPageTest extends TestCase
         $this->assertSame(array_values(MatchReport::TAGS), array_map('html_entity_decode', $options[1]));
         $this->assertStringContainsString('Ladder moderators can still see who you are.', $html);
         $this->assertStringContainsString('#ra2yr-ladder-info', $html);
+        $this->assertMatchesRegularExpression('/<option value="" selected disabled>Choose a player<\/option>/', $html);
         $this->assertStringContainsString('Not applicable', $html);
     }
 

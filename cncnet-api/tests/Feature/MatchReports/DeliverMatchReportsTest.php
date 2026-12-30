@@ -59,7 +59,7 @@ class DeliverMatchReportsTest extends TestCase
     /** Which of the fake message bodies were sent, in order. */
     private function sentBodies(): array
     {
-        return array_map(fn ($r) => $r['body']['embeds'][0]['description'], $this->sent());
+        return array_map(fn ($r) => $r['body']['content'], $this->sent());
     }
 
     private function message(string $body): MatchReportMessage

@@ -114,9 +114,13 @@ export class MatchReport
 
         const players = this.find<HTMLSelectElement>("[name=reported_player_id]");
         const selected = players.value;
+        // Selected by default, so resetting the form returns to it.
+        const placeholder = new Option("Choose a player", "", true, true);
+        placeholder.disabled = true;
         players.replaceChildren(
+            placeholder,
             ...(state.players ?? []).map((player) => new Option(player.username, String(player.id))),
-            new Option("Not applicable", ""),
+            new Option("Not applicable", "none"),
         );
         players.value = selected;
         if (players.selectedIndex < 0) players.selectedIndex = 0;
@@ -127,6 +131,9 @@ export class MatchReport
         const modal = this.find("#matchReportModal");
         const tag = this.find<HTMLSelectElement>("[name=tag]");
         const message = this.find<HTMLTextAreaElement>("[name=message]");
+        const player = this.find<HTMLSelectElement>("[name=reported_player_id]");
+
+        player.addEventListener("change", () => this.clearFieldError(player));
 
         this.find("[data-report-button]").addEventListener("click", () =>
         {
@@ -172,7 +179,7 @@ export class MatchReport
         if (!followUp)
         {
             const player = this.find<HTMLSelectElement>("[name=reported_player_id]").value;
-            body.reported_player_id = player === "" ? null : Number(player);
+            body.reported_player_id = player === "none" ? null : Number(player);
             body.tag = this.find<HTMLSelectElement>("[name=tag]").value;
             body.anonymous = this.find<HTMLInputElement>("[name=anonymous]").checked;
         }
@@ -180,6 +187,10 @@ export class MatchReport
         this.showErrors([]);
 
         const missing: Record<string, string[]> = {};
+        if (!followUp && !this.find<HTMLSelectElement>("[name=reported_player_id]").value)
+        {
+            missing.reported_player_id = ['Choose a player, or "Not applicable".'];
+        }
         if (!followUp && !body.tag) missing.tag = ["Choose a reason."];
         if (!String(body.message).trim()) missing.message = ["Describe what happened."];
         if (Object.keys(missing).length)
@@ -287,6 +298,9 @@ export class MatchReport
     {
         field.classList.remove("is-invalid");
         field.removeAttribute("aria-invalid");
+
+        const slot = this.root!.querySelector(`[data-report-error="${field.getAttribute("name")}"]`);
+        if (slot) slot.textContent = "";
     }
 
     private showErrors(errors: string[], clearFields = true): void
