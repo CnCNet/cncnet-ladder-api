@@ -1,6 +1,11 @@
     <section class="game-admin">
         <div class="game-details">
             <div class="container" style="position:relative;padding: 60px 0;">
+                {{-- Filled by MatchReport.ts. This page is publicly cached, so report data never goes into its HTML. --}}
+                @if (!$history->ladder->clans_allowed && $history->ladder->ladder_type !== \App\Models\Ladder::CLAN_MATCH)
+                    <div id="matchReportModeration" class="mb-4" data-url="{{ route('match-reports.moderation', $game->id) }}"></div>
+                @endif
+
                 <? $hasWash = false; ?>
                 @if ($gameReport !== null)
                     @foreach ($allGameReports as $thisGameReport)

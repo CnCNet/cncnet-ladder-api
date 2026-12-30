@@ -8,6 +8,10 @@ use App\Mail\AccountAnonymizedMail;
 use App\Mail\AccountDeletionScheduledMail;
 use App\Models\BanEvasionHash;
 use App\Models\IpAddress;
+use App\Models\MatchReportThread;
+use App\Models\MatchReportMessage;
+use App\Models\MatchReport;
+use App\Models\Game;
 use App\Models\QmMap;
 use App\Models\Player;
 use App\Models\PlayerCache;
@@ -20,6 +24,7 @@ use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -561,5 +566,69 @@ class AnonymizeUserActionTest extends TestCase
         $this->action()->execute($user);
 
         $this->assertFalse(Cache::has($key));
+    }
+
+    public function test_match_report_text_is_erased_across_linked_accounts_and_pending_messages_are_never_sent(): void
+    {
+        [$primary, $dup] = $this->makeGroup('r', 1);
+        $other = $this->makeUser('other');
+        $game = $this->makeReportableGame();
+
+        $mine = $this->makeMatchReport($game, $primary);
+        $theirs = $this->makeMatchReport($game, $other);
+        $delivered = $this->makeMatchReportMessage($mine, ['posted_at' => now()]);
+        $pending = $this->makeMatchReportMessage($mine);
+        $linked = $this->makeMatchReportMessage($this->makeMatchReport($this->makeReportableGame(), $dup));
+        $untouched = $this->makeMatchReportMessage($theirs);
+
+        Http::fake();
+        config(['services.discord_match_reports.webhook_url' => 'https://discord.test/api/webhooks/1/token']);
+
+        $this->action()->execute($dup);
+        Http::assertNothingSent();
+
+        foreach ([$delivered, $pending, $linked] as $message)
+        {
+            $this->assertNull($message->fresh()->body);
+        }
+        $this->assertSame('delivered', $delivered->fresh()->status());
+        $this->assertSame('failed', $pending->fresh()->status());
+        $this->assertSame('failed', $linked->fresh()->status());
+        $this->assertSame(3, MatchReport::count());
+        $this->assertSame('words', $untouched->fresh()->body);
+        $this->assertSame('pending', $untouched->fresh()->status());
+    }
+
+    private function makeReportableGame(): Game
+    {
+        $qmMap = QmMap::where('ladder_id', $this->ladder->id)->first();
+
+        return Game::find($this->makeQmMatch($this->ladder, $qmMap)->game_id);
+    }
+
+    private function makeMatchReport(Game $game, User $user): MatchReport
+    {
+        MatchReportThread::firstOrCreate(['game_id' => $game->id]);
+
+        return MatchReport::create([
+            'game_id' => $game->id,
+            'user_id' => $user->id,
+            'primary_user_id' => $user->primaryId(),
+            'tag' => 'others',
+            'is_anonymous' => false,
+        ]);
+    }
+
+    private function makeMatchReportMessage(MatchReport $report, array $state = []): MatchReportMessage
+    {
+        $message = MatchReportMessage::create([
+            'match_report_thread_id' => MatchReportThread::where('game_id', $report->game_id)->value('id'),
+            'match_report_id' => $report->id,
+            'kind' => MatchReportMessage::KIND_REPORT,
+            'body' => 'words',
+        ]);
+        $message->forceFill($state)->save();
+
+        return $message;
     }
 }

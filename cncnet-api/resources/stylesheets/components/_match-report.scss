@@ -1,0 +1,76 @@
+$report-yellow: #ffd900;
+$report-field-bg: #0f1113;
+$report-field-border: #6c757d;
+
+.btn-report,
+.btn-report-solid {
+    --#{$prefix}btn-font-weight: 800;
+    --#{$prefix}btn-border-width: 2px;
+    --#{$prefix}btn-border-color: #{$report-yellow};
+    --#{$prefix}btn-hover-border-color: #{$report-yellow};
+    --#{$prefix}btn-active-border-color: #{$report-yellow};
+    --#{$prefix}btn-disabled-border-color: #{$report-yellow};
+    --#{$prefix}btn-focus-shadow-rgb: 255, 217, 0;
+}
+
+.btn-report {
+    --#{$prefix}btn-color: #{$report-yellow};
+    --#{$prefix}btn-bg: #{rgba($report-yellow, 0.05)};
+    --#{$prefix}btn-hover-color: #000;
+    --#{$prefix}btn-hover-bg: #{$report-yellow};
+    --#{$prefix}btn-active-color: #000;
+    --#{$prefix}btn-active-bg: #{$report-yellow};
+    --#{$prefix}btn-disabled-color: #{$report-yellow};
+}
+
+.btn-report-solid {
+    --#{$prefix}btn-color: #000;
+    --#{$prefix}btn-bg: #{$report-yellow};
+    --#{$prefix}btn-hover-color: #000;
+    --#{$prefix}btn-hover-bg: #{lighten($report-yellow, 15%)};
+    --#{$prefix}btn-active-color: #000;
+    --#{$prefix}btn-active-bg: #{$report-yellow};
+    --#{$prefix}btn-disabled-color: #000;
+    --#{$prefix}btn-disabled-bg: #{$report-yellow};
+}
+
+// The theme's inputs have no border and share the modal's background, so they need their own look here.
+.match-report-dialog {
+    .form-label {
+        font-weight: 700;
+    }
+
+    .form-select,
+    .form-control,
+    .form-check-input {
+        border: 1px solid $report-field-border;
+
+        &:focus {
+            border-color: $report-yellow;
+            box-shadow: 0 0 0 3px rgba($report-yellow, 0.25);
+        }
+
+        &.is-invalid {
+            border-color: $danger;
+        }
+    }
+
+    .form-select,
+    .form-control {
+        background-color: $report-field-bg;
+    }
+
+    .form-check-input:checked {
+        background-color: $report-yellow;
+        border-color: $report-yellow;
+        // The default tick is white, which is hard to see on yellow.
+        --#{$prefix}form-check-bg-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e");
+    }
+}
+
+.match-report-note {
+    padding: 0.5rem 0.75rem;
+    border-left: 3px solid $report-yellow;
+    background: rgba($report-yellow, 0.08);
+    font-size: 0.9rem;
+}

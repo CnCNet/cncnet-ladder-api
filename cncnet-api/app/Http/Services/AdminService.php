@@ -3,6 +3,7 @@
 namespace App\Http\Services;
 
 use App\Models\LadderHistory;
+use App\Services\MatchReports\MatchReportService;
 use Illuminate\Support\Facades\DB;
 use App\Models\QmLadderRules;
 
@@ -140,6 +141,19 @@ class AdminService
         $gameAudit->username = $userName;
         $gameAudit->ladder_history_id = $game->ladderHistory->id;
         $gameAudit->save();
+
+        // A failure here must not stop the wash.
+        try
+        {
+            if ($gameReport->playerGameReports()->exists())
+            {
+                app(MatchReportService::class)->recordWash($game);
+            }
+        }
+        catch (\Throwable $e)
+        {
+            \Log::error('Could not queue the wash note for a match report', ['game_id' => $game->id, 'exception' => get_class($e)]);
+        }
     }
 
     /**

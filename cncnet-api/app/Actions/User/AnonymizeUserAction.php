@@ -7,6 +7,8 @@ use App\Http\Services\AvatarService;
 use App\Mail\AccountAnonymizedMail;
 use App\Models\Ban;
 use App\Models\BanEvasionHash;
+use App\Models\MatchReport;
+use App\Models\MatchReportMessage;
 use App\Models\Player;
 use App\Models\PlayerCache;
 use App\Models\User;
@@ -78,6 +80,7 @@ class AnonymizeUserAction
             }
 
             $this->scrubQmConnectionData($playerIds);
+            $this->eraseMatchReportText($memberIds);
             $this->deletionService->removeQueueEntries($members);
 
             return $captured;
@@ -227,6 +230,21 @@ class AnonymizeUserAction
         $settings = new UserSettings();
         $settings->user_id = $member->id;
         $settings->save();
+    }
+
+    /**
+     * Erases what the members wrote in match reports and stops anything still waiting to be posted.
+     * Reports stay; copies already posted to Discord are not touched.
+     */
+    private function eraseMatchReportText(Collection $memberIds): void
+    {
+        $messages = fn () => MatchReportMessage::whereIn(
+            'match_report_id',
+            MatchReport::whereIn('user_id', $memberIds)->select('id')
+        );
+
+        $messages()->pending()->update(['failed_at' => now(), 'next_attempt_at' => null, 'last_error' => 'Account deleted']);
+        $messages()->update(['body' => null]);
     }
 
     /**
