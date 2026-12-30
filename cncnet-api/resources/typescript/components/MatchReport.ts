@@ -15,7 +15,6 @@ interface ModerationMessage
 {
     kind: string;
     body: string | null;
-    evidence_links: string[];
     created_at: string;
     status: string;
     last_error: string | null;
@@ -102,9 +101,10 @@ export class MatchReport
         }
 
         const label = state.report ? "Add message" : "Report match";
-        button.textContent = label;
+        this.find("[data-report-label]").textContent = label;
         button.disabled = !state.can_submit;
         this.find("[data-report-title]").textContent = label;
+        this.find("[data-report-submit]").textContent = this.sendLabel();
         this.find("[data-report-reason]").textContent = state.reason ?? "";
 
         this.root!.querySelectorAll("[data-report-new-only]").forEach((element) =>
@@ -126,6 +126,7 @@ export class MatchReport
     {
         const modal = this.find("#matchReportModal");
         const tag = this.find<HTMLSelectElement>("[name=tag]");
+        const message = this.find<HTMLTextAreaElement>("[name=message]");
 
         this.find("[data-report-button]").addEventListener("click", () =>
         {
@@ -134,8 +135,20 @@ export class MatchReport
             Modal.getOrCreateInstance(modal).show();
         });
 
+        modal.addEventListener("shown.bs.modal", () =>
+        {
+            (this.state?.report ? message : this.find("[name=reported_player_id]")).focus();
+        });
+
+        message.addEventListener("input", () =>
+        {
+            this.clearFieldError(message);
+            this.updateCounter();
+        });
+
         tag.addEventListener("change", () =>
         {
+            this.clearFieldError(tag);
             this.find("[data-report-griefing]").classList.toggle("d-none", tag.value !== "griefing");
         });
 
@@ -154,9 +167,6 @@ export class MatchReport
 
         const body: Record<string, unknown> = {
             message: this.find<HTMLTextAreaElement>("[name=message]").value,
-            evidence_links: Array.from(this.root!.querySelectorAll<HTMLInputElement>("[data-report-link]"))
-                .map((input) => input.value.trim())
-                .filter((value) => value !== ""),
         };
 
         if (!followUp)
@@ -167,8 +177,19 @@ export class MatchReport
             body.anonymous = this.find<HTMLInputElement>("[name=anonymous]").checked;
         }
 
-        send.disabled = true;
         this.showErrors([]);
+
+        const missing: Record<string, string[]> = {};
+        if (!followUp && !body.tag) missing.tag = ["Choose a reason."];
+        if (!String(body.message).trim()) missing.message = ["Describe what happened."];
+        if (Object.keys(missing).length)
+        {
+            this.showFieldErrors(missing);
+            return;
+        }
+
+        send.disabled = true;
+        send.textContent = "Sending...";
 
         try
         {
@@ -196,14 +217,15 @@ export class MatchReport
             {
                 this.hideDialog();
                 form.reset();
+                this.updateCounter();
                 this.find("[data-report-griefing]").classList.add("d-none");
                 this.render(data);
                 this.find("[data-report-success]").textContent = "Your report was sent to the moderators.";
                 return;
             }
 
-            const fieldErrors = Object.values<string[]>(data.errors ?? {}).flat();
-            this.showErrors(fieldErrors.length ? fieldErrors : [data.message || "The report could not be sent."]);
+            if (data.errors) this.showFieldErrors(data.errors);
+            else this.showErrors([data.message || "The report could not be sent."]);
 
             // Someone else's tab may have reported already, or the session token expired.
             if (response.status === 409 || response.status === 419) await this.loadState();
@@ -215,7 +237,19 @@ export class MatchReport
         finally
         {
             send.disabled = false;
+            send.textContent = this.sendLabel();
         }
+    }
+
+    private sendLabel(): string
+    {
+        return this.state?.report ? "Send message" : "Send report";
+    }
+
+    private updateCounter(): void
+    {
+        const message = this.find<HTMLTextAreaElement>("[name=message]");
+        this.find("[data-report-counter]").textContent = `${message.value.length} / ${message.maxLength}`;
     }
 
     private hideDialog(): void
@@ -223,8 +257,45 @@ export class MatchReport
         Modal.getOrCreateInstance(this.find("#matchReportModal")).hide();
     }
 
-    private showErrors(errors: string[]): void
+    /** Puts each error under its field and focuses the first one; anything else goes in the box on top. */
+    private showFieldErrors(errors: Record<string, string[]>): void
     {
+        const general: string[] = [];
+        let first: HTMLElement | null = null;
+
+        for (const [name, messages] of Object.entries(errors))
+        {
+            const slot = this.root!.querySelector<HTMLElement>(`[data-report-error="${name}"]`);
+            if (!slot)
+            {
+                general.push(...messages);
+                continue;
+            }
+
+            const field = this.find(`[name=${name}]`);
+            slot.textContent = messages.join(" ");
+            field.classList.add("is-invalid");
+            field.setAttribute("aria-invalid", "true");
+            first ??= field;
+        }
+
+        if (general.length) this.showErrors(general, false);
+        first?.focus();
+    }
+
+    private clearFieldError(field: HTMLElement): void
+    {
+        field.classList.remove("is-invalid");
+        field.removeAttribute("aria-invalid");
+    }
+
+    private showErrors(errors: string[], clearFields = true): void
+    {
+        if (clearFields)
+        {
+            this.root!.querySelectorAll<HTMLElement>(".is-invalid").forEach((field) => this.clearFieldError(field));
+        }
+
         const box = this.find("[data-report-errors]");
         box.replaceChildren(...errors.map((error) => this.element("div", error)));
         box.classList.toggle("d-none", errors.length === 0);
@@ -281,17 +352,6 @@ export class MatchReport
         const body = this.element("div", text);
         body.style.whiteSpace = "pre-wrap";
         block.append(body);
-
-        for (const url of message.evidence_links)
-        {
-            const link = document.createElement("a");
-            if (/^https?:\/\//i.test(url)) link.href = url;
-            link.textContent = url;
-            link.target = "_blank";
-            link.rel = "noopener nofollow";
-            link.className = "d-block text-break";
-            block.append(link);
-        }
 
         return block;
     }

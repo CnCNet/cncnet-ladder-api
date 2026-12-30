@@ -244,7 +244,7 @@ class AnonymizeUserAction
         );
 
         $messages()->pending()->update(['failed_at' => now(), 'next_attempt_at' => null, 'last_error' => 'Account deleted']);
-        $messages()->update(['body' => null, 'evidence_links' => null]);
+        $messages()->update(['body' => null]);
     }
 
     /**

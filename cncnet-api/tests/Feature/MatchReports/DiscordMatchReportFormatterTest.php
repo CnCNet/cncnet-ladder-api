@@ -56,12 +56,11 @@ class DiscordMatchReportFormatterTest extends TestCase
         $this->assertArrayNotHasKey('applied_tags', $payload);
     }
 
-    public function test_the_post_contains_the_match_details_message_and_links(): void
+    public function test_the_post_contains_the_match_details_and_message(): void
     {
         DB::table('users')->where('id', $this->users['alice']->id)->update(['alias' => 'AliceAlias']);
-        $links = ['https://a.example/video_1', 'http://b.example/shot'];
 
-        $payload = $this->payload($this->makeReport($this->users['alice'], [], 'see the video', $links));
+        $payload = $this->payload($this->makeReport($this->users['alice'], [], 'see the video'));
 
         $embed = $payload['embeds'][0];
         $this->assertSame(route('ladder.game', [$this->history->short, 'tl', $this->game->id]), $embed['url']);
@@ -71,7 +70,7 @@ class DiscordMatchReportFormatterTest extends TestCase
         $this->assertNotSame('Unknown', $this->field($payload, 'Map'));
         $this->assertSame('Griefing', $this->field($payload, 'Tag'));
         $this->assertSame('AliceAlias', $this->field($payload, 'Reporter'));
-        $this->assertSame(implode("\n", $links), $payload['content']);
+        $this->assertArrayNotHasKey('content', $payload);
     }
 
     public function test_a_reporter_without_an_alias_is_shown_by_player_name_or_user_number(): void
@@ -112,7 +111,7 @@ class DiscordMatchReportFormatterTest extends TestCase
         $body = "@everyone <@123> **bold** [x](http://a.example)\n# title\n1. item\nsee https://c.example/a_b-c#d "
             . 'http://e.example/[y](http://f.example)';
 
-        $payload = $this->payload($this->makeReport($this->users['alice'], [], $body, ['http://a.example/?[z](http://b.example)']));
+        $payload = $this->payload($this->makeReport($this->users['alice'], [], $body));
         $text = $payload['embeds'][0]['description'];
 
         $this->assertSame(['parse' => []], $payload['allowed_mentions']);
@@ -123,19 +122,16 @@ class DiscordMatchReportFormatterTest extends TestCase
         $this->assertStringContainsString('1\. item', $text);
         $this->assertStringContainsString('https://c.example/a_b-c#d', $text);
         $this->assertStringContainsString('http://e.example/\[y\](http://f.example)', $text);
-        $this->assertStringNotContainsString('](', $payload['content']);
     }
 
     public function test_worst_case_lengths_stay_within_discords_limits(): void
     {
         $name = str_repeat('_', 255);
         DB::table('players')->whereIn('id', [$this->players['alice']->id, $this->players['bob']->id])->update(['username' => $name]);
-        $links = array_fill(0, 3, 'http://a.example/?' . str_repeat('](', 240));
 
-        $payload = $this->payload($this->makeReport($this->users['alice'], [], str_repeat('*', 1000), $links));
+        $payload = $this->payload($this->makeReport($this->users['alice'], [], str_repeat('*', 1000)));
 
         $this->assertLessThanOrEqual(100, mb_strlen($payload['thread_name']));
-        $this->assertLessThanOrEqual(2000, mb_strlen($payload['content']));
         $this->assertSame(2000, mb_strlen($payload['embeds'][0]['description']));
         foreach ($payload['embeds'][0]['fields'] as $field)
         {

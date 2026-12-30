@@ -34,16 +34,6 @@ class StoreMatchReportMessageRequest extends FormRequest
 
         return [
             'message' => ['required', 'string', 'max:1000'],
-            'evidence_links' => ['nullable', 'array', 'max:3'],
-            'evidence_links.*' => ['bail', 'string', 'max:500', 'url:http,https'],
-        ];
-    }
-
-    public function attributes(): array
-    {
-        return [
-            'evidence_links' => 'evidence links',
-            'evidence_links.*' => 'evidence link',
         ];
     }
 
@@ -54,13 +44,6 @@ class StoreMatchReportMessageRequest extends FormRequest
         {
             // Browsers send CRLF, which would count twice against the length limit.
             $this->merge(['message' => str_replace("\r\n", "\n", $message)]);
-        }
-
-        $links = $this->input('evidence_links');
-        if (is_array($links))
-        {
-            // Unused link fields arrive empty.
-            $this->merge(['evidence_links' => array_values(array_filter($links, fn ($link) => $link !== null && $link !== ''))]);
         }
     }
 }

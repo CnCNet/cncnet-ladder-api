@@ -23,7 +23,7 @@ class MatchReportModerationTest extends TestCase
 
         $this->reporter = $this->makeUser('carol');
         DB::table('users')->where('id', $this->reporter->id)->update(['alias' => 'CarolAlias']);
-        $report = $this->makeReport($this->reporter, ['is_anonymous' => true], 'secret complaint', ['https://a.example']);
+        $report = $this->makeReport($this->reporter, ['is_anonymous' => true], 'secret complaint');
         $this->makeFollowUp($report, 'second message')
             ->forceFill(['failed_at' => now(), 'last_error' => 'The Discord thread is locked'])
             ->save();
@@ -50,7 +50,6 @@ class MatchReportModerationTest extends TestCase
             ->assertJsonPath('reports.0.reporter', ['id' => $this->reporter->id, 'name' => 'CarolAlias'])
             ->assertJsonPath('reports.0.is_anonymous', true)
             ->assertJsonPath('reports.0.messages.0.body', 'secret complaint')
-            ->assertJsonPath('reports.0.messages.0.evidence_links', ['https://a.example'])
             ->assertJsonPath('reports.0.messages.0.status', 'pending')
             ->assertJsonPath('reports.0.messages.1.status', 'failed')
             ->assertJsonPath('reports.0.messages.1.last_error', 'The Discord thread is locked')

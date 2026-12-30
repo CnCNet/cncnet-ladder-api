@@ -118,7 +118,6 @@ class MatchReportController extends Controller
         return [
             'kind' => $message->kind,
             'body' => $message->body,
-            'evidence_links' => $message->evidence_links ?? [],
             'created_at' => $message->created_at,
             'status' => $message->status(),
             'last_error' => $message->last_error,

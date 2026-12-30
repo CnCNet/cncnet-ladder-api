@@ -150,7 +150,7 @@ trait MatchReportTestHelpers
     }
 
     /** Stores a report and its first message directly, bypassing the submission rules. */
-    private function makeReport(User $user, array $attributes = [], string $body = 'they griefed', ?array $links = null, ?Game $game = null): MatchReport
+    private function makeReport(User $user, array $attributes = [], string $body = 'they griefed', ?Game $game = null): MatchReport
     {
         $game ??= $this->game;
         $thread = MatchReportThread::firstOrCreate(['game_id' => $game->id]);
@@ -163,26 +163,25 @@ trait MatchReportTestHelpers
             'is_anonymous' => false,
         ], $attributes));
 
-        $this->addMessageRow($thread, $report, MatchReportMessage::KIND_REPORT, $body, $links);
+        $this->addMessageRow($thread, $report, MatchReportMessage::KIND_REPORT, $body);
 
         return $report;
     }
 
-    private function makeFollowUp(MatchReport $report, string $body = 'more', ?array $links = null): MatchReportMessage
+    private function makeFollowUp(MatchReport $report, string $body = 'more'): MatchReportMessage
     {
         $thread = MatchReportThread::where('game_id', $report->game_id)->firstOrFail();
 
-        return $this->addMessageRow($thread, $report, MatchReportMessage::KIND_FOLLOW_UP, $body, $links);
+        return $this->addMessageRow($thread, $report, MatchReportMessage::KIND_FOLLOW_UP, $body);
     }
 
-    private function addMessageRow(MatchReportThread $thread, ?MatchReport $report, string $kind, ?string $body, ?array $links): MatchReportMessage
+    private function addMessageRow(MatchReportThread $thread, ?MatchReport $report, string $kind, ?string $body): MatchReportMessage
     {
         return MatchReportMessage::create([
             'match_report_thread_id' => $thread->id,
             'match_report_id' => $report?->id,
             'kind' => $kind,
             'body' => $body,
-            'evidence_links' => $links,
         ]);
     }
 
@@ -197,7 +196,6 @@ trait MatchReportTestHelpers
             'reported_player_id' => $this->players['bob']->id,
             'tag' => 'griefing',
             'message' => 'bob griefed the game',
-            'evidence_links' => [],
             'anonymous' => false,
         ], $overrides);
     }

@@ -14,7 +14,6 @@ use App\Models\User;
 class DiscordMatchReportFormatter
 {
     private const TITLE_LIMIT = 100;
-    private const CONTENT_LIMIT = 2000;
     private const DESCRIPTION_LIMIT = 4096;
     private const FIELD_LIMIT = 1024;
 
@@ -56,13 +55,6 @@ class DiscordMatchReportFormatter
             $embed['description'] = $this->cut($body, self::DESCRIPTION_LIMIT);
         }
         $payload['embeds'] = [$embed];
-
-        // Links go outside the embed, where Discord shows previews for them.
-        if (!empty($message->evidence_links))
-        {
-            $links = array_map(fn ($link) => str_replace('](', '%5D(', $link), $message->evidence_links);
-            $payload['content'] = mb_substr(implode("\n", $links), 0, self::CONTENT_LIMIT);
-        }
 
         if ($opensThread)
         {

@@ -48,7 +48,6 @@ return new class extends Migration
                 ->constrained('match_reports')->cascadeOnDelete();
             $table->string('kind', 10);
             $table->text('body')->nullable()->comment('JSON; null once erased');
-            $table->text('evidence_links')->nullable()->comment('JSON list');
             $table->dateTime('posted_at')->nullable();
             $table->dateTime('next_attempt_at')->nullable();
             $table->dateTime('failed_at')->nullable();

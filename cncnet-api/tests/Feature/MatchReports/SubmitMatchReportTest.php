@@ -54,14 +54,11 @@ class SubmitMatchReportTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_a_report_without_a_player_is_accepted_with_up_to_three_links(): void
+    public function test_a_report_without_a_player_is_accepted(): void
     {
-        $links = ['http://a.example/1', 'https://b.example/2', 'https://c.example/3'];
-
-        $this->submit(overrides: ['reported_player_id' => null, 'evidence_links' => $links])->assertStatus(201);
+        $this->submit(overrides: ['reported_player_id' => null])->assertStatus(201);
 
         $this->assertNull(MatchReport::sole()->reported_player_id);
-        $this->assertSame($links, MatchReportMessage::sole()->evidence_links);
     }
 
     public function test_each_invalid_value_is_refused_and_nothing_is_stored(): void
@@ -73,10 +70,6 @@ class SubmitMatchReportTest extends TestCase
             ['message', ['message' => str_repeat('a', 1001)]],
             ['tag', ['tag' => 'cheating']],
             ['reported_player_id', ['reported_player_id' => $stranger->id]],
-            ['evidence_links', ['evidence_links' => array_fill(0, 4, 'http://a.example')]],
-            ['evidence_links.0', ['evidence_links' => ['not a link']]],
-            ['evidence_links.0', ['evidence_links' => ['ftp://a.example/file']]],
-            ['evidence_links.0', ['evidence_links' => ['http://a.example/' . str_repeat('a', 500)]]],
         ];
 
         foreach ($cases as [$field, $overrides])

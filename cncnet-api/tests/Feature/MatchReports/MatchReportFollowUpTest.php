@@ -29,13 +29,13 @@ class MatchReportFollowUpTest extends TestCase
     {
         $report = $this->makeReport($this->users['alice']);
 
-        $this->followUp($this->users['alice'], ['message' => 'proof', 'evidence_links' => ['https://a.example']])
+        $this->followUp($this->users['alice'], ['message' => 'proof'])
             ->assertStatus(201)
             ->assertJsonPath('report.messages_left', 8);
 
         $message = MatchReportMessage::where('kind', MatchReportMessage::KIND_FOLLOW_UP)->sole();
         $this->assertSame($report->id, (int) $message->match_report_id);
-        $this->assertSame(['https://a.example'], $message->evidence_links);
+        $this->assertSame('proof', $message->body);
     }
 
     public function test_a_user_without_a_report_cannot_add_a_message(): void

@@ -590,14 +590,12 @@ class AnonymizeUserActionTest extends TestCase
         foreach ([$delivered, $pending, $linked] as $message)
         {
             $this->assertNull($message->fresh()->body);
-            $this->assertNull($message->fresh()->evidence_links);
         }
         $this->assertSame('delivered', $delivered->fresh()->status());
         $this->assertSame('failed', $pending->fresh()->status());
         $this->assertSame('failed', $linked->fresh()->status());
         $this->assertSame(3, MatchReport::count());
         $this->assertSame('words', $untouched->fresh()->body);
-        $this->assertSame(['http://a.example'], $untouched->fresh()->evidence_links);
         $this->assertSame('pending', $untouched->fresh()->status());
     }
 
@@ -628,7 +626,6 @@ class AnonymizeUserActionTest extends TestCase
             'match_report_id' => $report->id,
             'kind' => MatchReportMessage::KIND_REPORT,
             'body' => 'words',
-            'evidence_links' => ['http://a.example'],
         ]);
         $message->forceFill($state)->save();
 

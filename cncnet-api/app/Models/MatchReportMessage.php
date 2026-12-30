@@ -11,12 +11,11 @@ class MatchReportMessage extends Model
     public const KIND_FOLLOW_UP = 'follow_up';
     public const KIND_WASHED = 'washed';
 
-    protected $fillable = ['match_report_thread_id', 'match_report_id', 'kind', 'body', 'evidence_links'];
+    protected $fillable = ['match_report_thread_id', 'match_report_id', 'kind', 'body'];
 
     // JSON encoding stores emoji as ASCII escapes, which survive the connection's 3-byte utf8.
     protected $casts = [
         'body' => 'json',
-        'evidence_links' => 'json',
         'posted_at' => 'datetime',
         'next_attempt_at' => 'datetime',
         'failed_at' => 'datetime',

@@ -39,12 +39,11 @@ class MatchReportSchemaTest extends TestCase
     public function test_message_with_emoji_reads_back_unchanged(): void
     {
         $this->setUpMatch();
-        $report = $this->makeReport($this->users['alice'], [], 'lag 😡 again', ['http://a.example/😡']);
+        $report = $this->makeReport($this->users['alice'], [], 'lag 😡 again');
 
         $message = MatchReportMessage::where('match_report_id', $report->id)->firstOrFail();
 
         $this->assertSame('lag 😡 again', $message->body);
-        $this->assertSame(['http://a.example/😡'], $message->evidence_links);
     }
 
     public function test_ladder_json_does_not_contain_the_switch(): void

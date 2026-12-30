@@ -101,7 +101,7 @@ class MatchReportService
     }
 
     /**
-     * @param array $data reported_player_id, tag, message, evidence_links, anonymous
+     * @param array $data reported_player_id, tag, message, anonymous
      * @throws MatchReportRefused
      */
     public function submit(Game $game, User $user, array $data): MatchReport
@@ -152,7 +152,7 @@ class MatchReportService
     /**
      * Anonymity stays as chosen on the report.
      *
-     * @param array $data message, evidence_links
+     * @param array $data message
      * @throws MatchReportRefused
      */
     public function addMessage(Game $game, User $user, array $data): MatchReportMessage
@@ -206,7 +206,6 @@ class MatchReportService
             'match_report_id' => $report->id,
             'kind' => $kind,
             'body' => $data['message'],
-            'evidence_links' => array_values($data['evidence_links'] ?? []),
         ]);
     }
 
