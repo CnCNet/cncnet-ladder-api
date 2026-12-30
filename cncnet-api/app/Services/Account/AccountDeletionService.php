@@ -2,6 +2,7 @@
 
 namespace App\Services\Account;
 
+use App\Http\Services\QmQueueSessionService;
 use App\Mail\AccountDeletionScheduledMail;
 use App\Models\Player;
 use App\Models\QmQueueEntry;
@@ -81,10 +82,18 @@ class AccountDeletionService
     {
         $playerIds = Player::whereIn('user_id', $users->pluck('id'))->pluck('id');
 
-        return QmQueueEntry::whereHas('qmPlayer', function ($q) use ($playerIds)
+        $entries = QmQueueEntry::whereHas('qmPlayer', function ($q) use ($playerIds)
         {
             $q->whereIn('player_id', $playerIds);
-        })->delete();
+        });
+
+        $entryIds = (clone $entries)->pluck('id')->all();
+        $deleted = $entries->delete();
+
+        // Both callers run in a transaction, and a rollback must leave the sessions open.
+        DB::afterCommit(fn () => app(QmQueueSessionService::class)->endRemoved($entryIds));
+
+        return $deleted;
     }
 
     private function activeMembers(User $user): Collection

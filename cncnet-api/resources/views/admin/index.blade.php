@@ -77,6 +77,15 @@
                             </ul>
                         </div>
                     </div>
+                    <div class="col-md-4">
+                        <div class="player-box player-card">
+                            <h3>Queue waits</h3>
+                            <p>How long players wait for a match, and who gives up</p>
+                            <ul class="list-unstyled">
+                                <li><a href="{{ route('admin.queue-wait') }}" class="btn btn-md btn-secondary">Queue waits</a></li>
+                            </ul>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="row">

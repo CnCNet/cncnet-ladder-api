@@ -36,7 +36,14 @@ return Application::configure(basePath: dirname(__DIR__))
             'group' => \App\Http\Middleware\Group::class,
             'event.ladder' => \App\Http\Middleware\ResolveLadderEvent::class,
             'account.not_anonymized' => \App\Http\Middleware\RejectAnonymizedUser::class,
+            'no-store' => \App\Http\Middleware\NoStoreResponse::class,
         ]);
+
+        // Runs before the session, CSRF and auth checks, so their error responses get the header too.
+        $middleware->prependToPriorityList(
+            before: \Illuminate\Cookie\Middleware\EncryptCookies::class,
+            prepend: \App\Http\Middleware\NoStoreResponse::class,
+        );
 
         $middleware->web(append: [
             \App\Http\Middleware\RejectAnonymizedUser::class,
@@ -46,6 +53,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('prune_logs')
             ->daily();
         $schedule->command('prune_stats')
+            ->daily();
+        $schedule->command('QmQueueSessions:prune')
             ->daily();
         $schedule->command('update_player_cache')
             ->hourly();
@@ -78,6 +87,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('avatars:prune-orphans')
             ->weeklyOn(1, '12:00') // Mondays 12:00 UTC
             ->withoutOverlapping(60)
+            ->onOneServer();
+
+        // Match reports waiting for the Discord forum webhook
+        $schedule->command('match-reports:deliver')
+            ->everyMinute()
+            ->withoutOverlapping(10)
             ->onOneServer();
 
         // Ladder event dashboards: recompute live / pending_final events

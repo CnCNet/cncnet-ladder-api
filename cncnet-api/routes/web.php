@@ -38,6 +38,20 @@ Route::group(['prefix' => 'replay', 'middleware' => 'auth'], function ()
     Route::get('/{replayId}', [\App\Http\Controllers\ReplayController::class, 'download'])->name('replay.download');
 });
 
+# Match reports. Outside the 'cache.public' ladder group below - these responses are per user.
+Route::group(['prefix' => 'match-reports/{gameId}', 'where' => ['gameId' => '[0-9]+'], 'middleware' => 'no-store'], function ()
+{
+    Route::get('/state', [\App\Http\Controllers\MatchReportController::class, 'state'])->name('match-reports.state');
+
+    Route::group(['middleware' => 'auth'], function ()
+    {
+        Route::get('/login', [\App\Http\Controllers\MatchReportController::class, 'login'])->name('match-reports.login');
+        Route::post('/', [\App\Http\Controllers\MatchReportController::class, 'store'])->name('match-reports.store');
+        Route::post('/messages', [\App\Http\Controllers\MatchReportController::class, 'storeMessage'])->name('match-reports.messages');
+        Route::get('/moderation', [\App\Http\Controllers\MatchReportController::class, 'moderation'])->name('match-reports.moderation');
+    });
+});
+
 # 1vs1 Player Ladders
 Route::group(['prefix' => 'ladder/', 'middleware' => ['cache.public']], function ()
 {
@@ -157,6 +171,10 @@ Route::group(['prefix' => 'admin'], function ()
         // Ladder moderators see their own ladders' flags; the controller narrows it.
         Route::get('chat-flags', [\App\Http\Controllers\Admin\ChatFlagController::class, 'getFlags'])->name('admin.chat-flags');
         Route::post('chat-flags/{gameId}', [\App\Http\Controllers\Admin\ChatFlagController::class, 'reviewFlags'])->name('admin.chat-flags.review');
+
+        Route::get('queue-wait', [\App\Http\Controllers\Admin\QueueWaitController::class, 'index'])->name('admin.queue-wait');
+        Route::get('queue-wait/{ladderId}', [\App\Http\Controllers\Admin\QueueWaitController::class, 'show'])->whereNumber('ladderId')->name('admin.queue-wait.ladder');
+        Route::get('queue-wait/{ladderId}/waiting', [\App\Http\Controllers\Admin\QueueWaitController::class, 'waiting'])->whereNumber('ladderId')->name('admin.queue-wait.waiting');
 
         Route::group(['prefix' => 'news', 'middleware' => ['restrict:adminRequired', 'restrict:isNewsAdmin']], function ()
         {

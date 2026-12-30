@@ -584,6 +584,19 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
         return $this->belongsToMany(Ladder::class, 'ladder_admins');
     }
 
+    /** Null for site staff, who see every ladder; otherwise the ladders this user moderates or runs. */
+    public function moderatedLadderIds(): ?array
+    {
+        if ($this->isModerator())
+        {
+            return null;
+        }
+
+        return $this->ladderAdmins()
+            ->where(fn ($q) => $q->where('admin', true)->orWhere('moderator', true))
+            ->pluck('ladder_id')->all();
+    }
+
     public function bans()
     {
         return $this->hasMany(Ban::class, 'user_id');

@@ -201,6 +201,10 @@ else {
                         @endif
                     @endif
                 </p>
+
+                @if ($history->ladder->acceptsMatchReports())
+                    @include('ladders.game._match-report')
+                @endif
             </div>
 
             @include('ladders.game._map-preview-with-players', [

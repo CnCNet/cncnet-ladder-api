@@ -42,4 +42,22 @@ return [
 		'client_id' => env('TWITCH_CLIENT_ID'),
 		'client_secret' => env('TWITCH_CLIENT_SECRET'),
 	],
+
+	// Forum webhook for match reports. The URL is a secret: never log or store it.
+	'discord_match_reports' => [
+		'webhook_url' => env('DISCORD_MATCH_REPORTS_WEBHOOK_URL'),
+		// The server the forum is in, for links to posted reports. Without it no link is shown.
+		'server_id' => env('DISCORD_MATCH_REPORTS_SERVER_ID'),
+		'tags' => [
+			'disconnect_recon' => env('DISCORD_MATCH_REPORTS_TAG_DISCONNECT_RECON'),
+			'three_s_game' => env('DISCORD_MATCH_REPORTS_TAG_THREE_S_GAME'),
+			'stalemate' => env('DISCORD_MATCH_REPORTS_TAG_STALEMATE'),
+			'bad_fps' => env('DISCORD_MATCH_REPORTS_TAG_BAD_FPS'),
+			'griefing' => env('DISCORD_MATCH_REPORTS_TAG_GRIEFING'),
+			'bug_abuse' => env('DISCORD_MATCH_REPORTS_TAG_BUG_ABUSE'),
+			'chat_abuse' => env('DISCORD_MATCH_REPORTS_TAG_CHAT_ABUSE'),
+			'others' => env('DISCORD_MATCH_REPORTS_TAG_OTHERS'),
+			'technical_issues' => env('DISCORD_MATCH_REPORTS_TAG_TECHNICAL_ISSUES'),
+		],
+	],
 ];

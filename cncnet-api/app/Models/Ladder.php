@@ -29,6 +29,23 @@ class Ladder extends Model
         'map_pool_id',
     ];
 
+    protected $casts = [
+        'match_reports_enabled' => 'boolean',
+    ];
+
+    // Kept out of JSON so ladder API responses keep their shape.
+    protected $hidden = [
+        'match_reports_enabled',
+    ];
+
+    /** Match reports are switched on and this is not a clan ladder. */
+    public function acceptsMatchReports(): bool
+    {
+        return $this->match_reports_enabled
+            && !$this->clans_allowed
+            && $this->ladder_type !== self::CLAN_MATCH;
+    }
+
     public function allowedToView($user)
     {
         if ($this->private == false)

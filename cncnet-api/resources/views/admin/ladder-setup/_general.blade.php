@@ -50,6 +50,14 @@
                     </div>
                 </div>
 
+                <div class="mb-3">
+                    <label for="matchReportsEnabled" class="form-label">Match reports</label>
+                    <select name="match_reports_enabled" id="matchReportsEnabled" class="form-control">
+                        <option value="0" @if (!$ladder->match_reports_enabled) selected @endif>Off</option>
+                        <option value="1" @if ($ladder->match_reports_enabled) selected @endif>On</option>
+                    </select>
+                </div>
+
                 <button type="submit" class="btn btn-primary btn-md">Save ladder details</button>
             </form>
         </div>

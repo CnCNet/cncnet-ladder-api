@@ -2,7 +2,9 @@
 
 namespace App\Extensions\Qm\Matchup;
 
+use App\Http\Services\QmQueueSessionService;
 use App\Models\QmQueueEntry;
+use App\Models\QmQueueSession;
 use Illuminate\Support\Facades\Log;
 
 class ClanMatchupHandler extends BaseMatchupHandler
@@ -43,6 +45,7 @@ class ClanMatchupHandler extends BaseMatchupHandler
         if (!isset($currentPlayer->clanPlayer))
         {
             Log::info("ClanMatchupHandler ** Clan Player Null, removing $currentPlayer from queue");
+            app(QmQueueSessionService::class)->endRemoved([$this->qmQueueEntry->id]);
             $this->removeQueueEntry();
             return;
         }
@@ -73,6 +76,7 @@ class ClanMatchupHandler extends BaseMatchupHandler
             Log::info("ClanMatchupHandler ** There is " . $groupedQmQueueEntriesByClan->count() . " clans ready, but we need $numberOfClanRequired clans");
             Log::info("ClanMatchupHandler ** There is " . $allQMQueueEntries->count() . " queue entries");
             Log::info("ClanMatchupHandler ** Not enough clans/players in queue, exiting...");
+            $this->noMatch(QmQueueSession::REASON_NOT_ENOUGH_CLANS);
             return;
         }
 
@@ -125,6 +129,7 @@ class ClanMatchupHandler extends BaseMatchupHandler
         {
             Log::info("ClanMatchupHandler ** There is " . $otherClans->count() . " other clans ready, but we need " . ($numberOfClanRequired - 1) . " other clans");
             Log::info("ClanMatchupHandler ** Not enough other clans/players in queue, exiting...");
+            $this->noMatch(QmQueueSession::REASON_NOT_ENOUGH_CLANS);
             return;
         }
 
@@ -176,11 +181,12 @@ class ClanMatchupHandler extends BaseMatchupHandler
         Log::info("ClanMatchUpHandler ** Player count for matchup: Ready: " . $playersReadyCount . "  Required: " . $playerCountForMatchup);
         Log::info("ClanMatchUpHandler ** Observers count for matchup: " . $observersQmQueueEntries->count());
 
-        // Find common maps of all players
-        $commonQmMaps = $this->quickMatchService->getCommonMapsForPlayers($ladder, $readyQmQueueEntries->concat([$this->qmQueueEntry]));
+        $players = $readyQmQueueEntries->concat([$this->qmQueueEntry]);
+        $qmMap = $this->quickMatchService->mapPicker->pickMap($this->history, $players->map->qmPlayer);
 
-        if (count($commonQmMaps) <= 0) {
+        if ($qmMap === null) {
             Log::info("ClanMatchUpHandler ** 0 commonQmMaps found, exiting...");
+            $this->noMatch(QmQueueSession::REASON_NO_COMMON_MAP);
             return;
         }
 
@@ -194,7 +200,7 @@ class ClanMatchupHandler extends BaseMatchupHandler
         });
 
         $this->createMatch(
-            $commonQmMaps,
+            $qmMap,
             $readyQmQueueEntries
         );
 
