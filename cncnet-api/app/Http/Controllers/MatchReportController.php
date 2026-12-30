@@ -144,6 +144,7 @@ class MatchReportController extends Controller
                 'tag' => $report->tagLabel(),
                 'is_anonymous' => $report->is_anonymous,
                 'messages_left' => max(0, MatchReportService::MAX_MESSAGES_PER_REPORT - $report->messages()->count()),
+                'discord_url' => $this->reports->discordUrl($report),
             ],
             'players' => $this->reports->players($game)
                 ->map(fn ($username, $id) => ['id' => $id, 'username' => $username])

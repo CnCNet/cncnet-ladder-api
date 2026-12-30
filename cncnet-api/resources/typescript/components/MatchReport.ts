@@ -7,7 +7,7 @@ interface ReportState
     csrf_token?: string;
     can_submit?: boolean;
     reason?: string | null;
-    report?: { tag: string; is_anonymous: boolean; messages_left: number } | null;
+    report?: { tag: string; is_anonymous: boolean; messages_left: number; discord_url: string | null } | null;
     players?: { id: number; username: string }[];
 }
 
@@ -40,6 +40,7 @@ export class MatchReport
 {
     private root: HTMLElement | null;
     private state: ReportState | null = null;
+    private discordTimer?: number;
 
     constructor()
     {
@@ -90,6 +91,7 @@ export class MatchReport
         const login = this.find<HTMLAnchorElement>("[data-report-login]");
         const button = this.find<HTMLButtonElement>("[data-report-button]");
 
+        this.renderDiscordLink(state.report?.discord_url ?? null);
         login.classList.toggle("d-none", state.authenticated);
         button.classList.toggle("d-none", !state.authenticated);
 
@@ -124,6 +126,28 @@ export class MatchReport
         );
         players.value = selected;
         if (players.selectedIndex < 0) players.selectedIndex = 0;
+    }
+
+    private renderDiscordLink(url: string | null): void
+    {
+        const link = this.find<HTMLAnchorElement>("[data-report-discord]");
+        link.classList.toggle("d-none", !url);
+        link.classList.toggle("d-inline-block", !!url);
+        if (url) link.href = url;
+        else link.removeAttribute("href");
+    }
+
+    /** Reports are posted about once a minute, so look again for a while after sending one. */
+    private waitForDiscordLink(checksLeft = 6): void
+    {
+        window.clearTimeout(this.discordTimer);
+        if (checksLeft === 0 || !this.state?.report || this.state.report.discord_url) return;
+
+        this.discordTimer = window.setTimeout(async () =>
+        {
+            await this.loadState();
+            this.waitForDiscordLink(checksLeft - 1);
+        }, 20000);
     }
 
     private bindDialog(): void
@@ -232,6 +256,7 @@ export class MatchReport
                 this.find("[data-report-griefing]").classList.add("d-none");
                 this.render(data);
                 this.find("[data-report-success]").textContent = "Your report was sent to the moderators.";
+                this.waitForDiscordLink();
                 return;
             }
 

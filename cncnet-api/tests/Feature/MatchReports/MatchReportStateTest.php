@@ -65,7 +65,7 @@ class MatchReportStateTest extends TestCase
 
         $this->makeReport($this->users['alice'], ['is_anonymous' => true]);
 
-        $this->state()->assertJsonPath('report', ['tag' => 'Griefing', 'is_anonymous' => true, 'messages_left' => 9])
+        $this->state()->assertJsonPath('report', ['tag' => 'Griefing', 'is_anonymous' => true, 'messages_left' => 9, 'discord_url' => null])
             ->assertJsonPath('can_submit', true);
     }
 
@@ -75,6 +75,23 @@ class MatchReportStateTest extends TestCase
         $this->link($this->users['alice'], $this->users['bob']);
 
         $this->state('bob')->assertJsonPath('report.tag', 'Griefing');
+    }
+
+    public function test_the_discord_link_shows_only_to_the_reporter_once_their_own_report_is_posted(): void
+    {
+        config(['services.discord_match_reports.server_id' => '42']);
+        $mine = $this->makeReport($this->users['alice'], ['is_anonymous' => true]);
+        $this->makeReport($this->users['bob'])->messages()->update(['posted_at' => now()]);
+        DB::table('match_report_threads')->update(['discord_thread_id' => '99']);
+
+        $this->state('bob')->assertJsonPath('report.discord_url', 'https://discord.com/channels/42/99');
+        $this->state()->assertJsonPath('report.discord_url', null);
+
+        $mine->messages()->update(['posted_at' => now()]);
+        $this->state()->assertJsonPath('report.discord_url', 'https://discord.com/channels/42/99');
+
+        config(['services.discord_match_reports.server_id' => null]);
+        $this->state()->assertJsonPath('report.discord_url', null);
     }
 
     public function test_each_refusal_reason_is_shown(): void

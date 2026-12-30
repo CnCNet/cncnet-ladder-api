@@ -46,6 +46,8 @@ return [
 	// Forum webhook for match reports. The URL is a secret: never log or store it.
 	'discord_match_reports' => [
 		'webhook_url' => env('DISCORD_MATCH_REPORTS_WEBHOOK_URL'),
+		// The server the forum is in, for links to posted reports. Without it no link is shown.
+		'server_id' => env('DISCORD_MATCH_REPORTS_SERVER_ID'),
 		'tags' => [
 			'disconnect_recon' => env('DISCORD_MATCH_REPORTS_TAG_DISCONNECT_RECON'),
 			'three_s_game' => env('DISCORD_MATCH_REPORTS_TAG_THREE_S_GAME'),

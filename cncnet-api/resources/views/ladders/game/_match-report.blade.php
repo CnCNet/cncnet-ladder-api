@@ -12,6 +12,7 @@
     </button>
     <p class="text-muted small mt-2 mb-0" data-report-reason></p>
     <p class="text-success small mt-2 mb-0" data-report-success></p>
+    <a class="d-none small mt-2 text-decoration-underline" target="_blank" rel="noopener" data-report-discord>View in Discord <span aria-hidden="true">↗</span></a>
 
     <div class="modal fade text-start" id="matchReportModal" tabindex="-1" aria-labelledby="matchReportTitle" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">

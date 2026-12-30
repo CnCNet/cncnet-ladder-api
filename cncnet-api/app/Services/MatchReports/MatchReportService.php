@@ -85,6 +85,23 @@ class MatchReportService
             ->first();
     }
 
+    /** The report's forum post, once that report itself has been delivered. */
+    public function discordUrl(MatchReport $report): ?string
+    {
+        $serverId = config('services.discord_match_reports.server_id');
+        if (!$serverId)
+        {
+            return null;
+        }
+
+        $threadId = $report->messages()
+            ->where('kind', MatchReportMessage::KIND_REPORT)
+            ->whereNotNull('posted_at')
+            ->first()?->thread?->discord_thread_id;
+
+        return $threadId ? "https://discord.com/channels/{$serverId}/{$threadId}" : null;
+    }
+
     /**
      * Non-spectating players, read across all of the game's results because a washed result has
      * no player rows.
