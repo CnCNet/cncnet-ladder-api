@@ -23,6 +23,7 @@ use App\Models\Side;
 use App\Models\Game;
 use App\Models\UserPro;
 use App\Models\UserSettings;
+use App\Services\MatchReports\MatchReportService;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Http\Request;
@@ -1155,6 +1156,20 @@ class AdminController extends Controller
 
         $this->ladderService->undoCache($currentReport);
         $this->ladderService->updateCache($gameReport);
+
+        // A washed result has no player rows. A failure here must not stop the wash.
+        try
+        {
+            if ($currentReport?->playerGameReports()->exists() && !$gameReport->playerGameReports()->exists())
+            {
+                app(MatchReportService::class)->recordWash($game);
+            }
+        }
+        catch (\Throwable $e)
+        {
+            \Log::error('Could not queue the wash note for a match report', ['game_id' => $game->id, 'exception' => get_class($e)]);
+        }
+
         return redirect()->back();
     }
 

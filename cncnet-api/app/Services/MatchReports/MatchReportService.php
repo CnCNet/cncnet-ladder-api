@@ -183,6 +183,22 @@ class MatchReportService
         }, 3);
     }
 
+    /** Queues a note that a reported match was washed. */
+    public function recordWash(Game $game): void
+    {
+        $thread = MatchReportThread::where('game_id', $game->id)
+            ->whereHas('messages', fn ($q) => $q->where('kind', MatchReportMessage::KIND_REPORT))
+            ->first();
+
+        if ($thread !== null)
+        {
+            MatchReportMessage::create([
+                'match_report_thread_id' => $thread->id,
+                'kind' => MatchReportMessage::KIND_WASHED,
+            ]);
+        }
+    }
+
     private function storeMessage(int $threadId, MatchReport $report, string $kind, array $data): MatchReportMessage
     {
         return MatchReportMessage::create([
