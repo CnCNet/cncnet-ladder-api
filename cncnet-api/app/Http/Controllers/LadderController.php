@@ -467,6 +467,10 @@ class LadderController extends Controller
         $ladder->clans_allowed = $request->clans_allowed;
         $ladder->game_object_schema_id = $request->game_object_schema_id;
         $ladder->private = $request->private;
+        if ($request->has('match_reports_enabled'))
+        {
+            $ladder->match_reports_enabled = $request->boolean('match_reports_enabled');
+        }
         if ($request->ladder_type)
         {
             $ladder->ladder_type = $request->ladder_type;
