@@ -7,6 +7,10 @@ use Illuminate\Support\Facades\Http;
 
 class TwitchService
 {
+    // Called while a player waits for a Quick Match response, so a slow Twitch must not hold the worker.
+    private const CONNECT_TIMEOUT_SECONDS = 1;
+    private const TIMEOUT_SECONDS = 2;
+
     protected ?string $clientId;
     protected ?string $clientSecret;
 
@@ -19,7 +23,7 @@ class TwitchService
     protected function getAccessToken(): ?string
     {
         return Cache::remember('twitch_access_token', 3600, function () {
-            $response = Http::asForm()->post('https://id.twitch.tv/oauth2/token', [
+            $response = Http::connectTimeout(self::CONNECT_TIMEOUT_SECONDS)->timeout(self::TIMEOUT_SECONDS)->asForm()->post('https://id.twitch.tv/oauth2/token', [
                 'client_id' => $this->clientId,
                 'client_secret' => $this->clientSecret,
                 'grant_type' => 'client_credentials',
@@ -45,7 +49,7 @@ class TwitchService
             return false;
         }
 
-        $response = Http::withHeaders([
+        $response = Http::connectTimeout(self::CONNECT_TIMEOUT_SECONDS)->timeout(self::TIMEOUT_SECONDS)->withHeaders([
             'Client-ID' => $this->clientId,
             'Authorization' => 'Bearer ' . $token,
         ])->get('https://api.twitch.tv/helix/streams', [
