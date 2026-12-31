@@ -41,7 +41,7 @@
                     Pick up to {{ $limits['likes'] }} maps you like and up to {{ $limits['dislikes'] }} you dislike.
                     You can change your votes until the poll closes.
                 </p>
-                <div class="alert alert-secondary">Moderators see totals and comments, not who cast them.</div>
+                <p class="text-muted">Moderators see totals and comments, not who cast them.</p>
 
                 <form method="POST" action="{{ route('map-polls.ballot', $poll->id) }}" data-map-poll>
                     @csrf
@@ -58,12 +58,15 @@
                                     <div class="card-body p-2 d-flex flex-column">
                                         <h2 class="map-poll-name">{{ $map->name }}</h2>
                                         <div class="d-flex flex-wrap gap-2 mt-auto">
-                                            @foreach (['likes' => ['Like', 'success'], 'dislikes' => ['Dislike', 'danger']] as $list => [$label, $colour])
-                                                <input type="checkbox" class="btn-check" autocomplete="off"
+                                            @foreach (['likes' => ['Like', 'Liked', 'up'], 'dislikes' => ['Dislike', 'Disliked', 'down']] as $list => [$label, $selectedLabel, $thumb])
+                                                <input type="checkbox" class="btn-check map-poll-check-{{ $list }}" autocomplete="off"
                                                        id="{{ $list }}-{{ $map->id }}" name="{{ $list }}[]" value="{{ $map->id }}"
                                                        aria-label="{{ $label }} {{ $map->name }}"
                                                        @checked(in_array($map->id, $selected[$list], true))>
-                                                <label class="btn btn-sm btn-outline-{{ $colour }} flex-fill" for="{{ $list }}-{{ $map->id }}">{{ $label }}</label>
+                                                <label class="btn btn-sm map-poll-button" for="{{ $list }}-{{ $map->id }}">
+                                                    <span class="map-poll-when-off"><i class="bi bi-hand-thumbs-{{ $thumb }}" aria-hidden="true"></i> {{ $label }}</span>
+                                                    <span class="map-poll-when-on"><i class="bi bi-hand-thumbs-{{ $thumb }}-fill" aria-hidden="true"></i> {{ $selectedLabel }}</span>
+                                                </label>
                                             @endforeach
                                         </div>
                                     </div>
