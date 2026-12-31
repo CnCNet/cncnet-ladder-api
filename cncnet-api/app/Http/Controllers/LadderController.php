@@ -145,6 +145,8 @@ class LadderController extends Controller
             'ranks' => $ranks,
             'mostUsedFactions' => $mostUsedFactions ?? [],
             'eventLinks' => \App\Models\LadderEvent::linksForHistory($history),
+            // The same for every visitor: this page is publicly cached.
+            'mapPoll' => \App\Models\MapPoll::openFor($history->ladder),
         ];
         return view("ladders.listing", $data);
     }

@@ -86,6 +86,15 @@
                             </ul>
                         </div>
                     </div>
+                    <div class="col-md-4">
+                        <div class="player-box player-card">
+                            <h3>Map polls</h3>
+                            <p>Ask players which maps they like and dislike</p>
+                            <ul class="list-unstyled">
+                                <li><a href="{{ route('admin.map-polls') }}" class="btn btn-md btn-secondary">Map polls</a></li>
+                            </ul>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="row">
