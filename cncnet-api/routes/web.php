@@ -119,6 +119,13 @@ Route::group([
     Route::post('unfinalise', [\App\Http\Controllers\Admin\EventAdminController::class, 'unfinalise']);
 });
 
+# Map poll voting. Outside the 'cache.public' ladder group - these responses are per user.
+Route::group(['prefix' => 'map-polls/{pollId}', 'middleware' => ['no-store', 'auth']], function ()
+{
+    Route::get('/', [\App\Http\Controllers\MapPollController::class, 'show'])->name('map-polls.show');
+    Route::post('/', [\App\Http\Controllers\MapPollController::class, 'saveBallot'])->name('map-polls.ballot');
+});
+
 # Map poll admin. Ladder moderators see polls and results; ladder admins also open and close them.
 Route::group(['prefix' => 'admin/map-polls', 'middleware' => ['no-store', 'auth']], function ()
 {

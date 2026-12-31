@@ -68,7 +68,7 @@
                                         <td class="text-end">
                                             <a href="{{ url("/admin/map-polls/{$ladder->id}/{$poll->id}") }}" class="btn btn-sm btn-secondary">Results</a>
                                             @if ($poll->isOpen())
-                                                <a href="{{ url("/map-polls/{$poll->id}") }}" class="btn btn-sm btn-outline-secondary">Voting page</a>
+                                                <a href="{{ route('map-polls.show', $poll->id) }}" class="btn btn-sm btn-outline-secondary">Voting page</a>
                                                 @if ($canManage)
                                                     <form method="POST" action="{{ route('admin.map-polls.close', [$ladder->id, $poll->id]) }}" class="d-inline"
                                                           onsubmit="return confirm('Close this poll now? Voting stops and it cannot be reopened.')">
