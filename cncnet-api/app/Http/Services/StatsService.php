@@ -174,7 +174,9 @@ class StatsService
                 ->join('game_reports', 'game_reports.id', '=', 'player_game_reports.game_report_id')
                 ->join('games', 'games.id', '=', 'game_reports.game_id')
                 ->join('stats2', 'player_game_reports.stats_id', '=', 'stats2.id')
-                ->leftJoin('maps', 'games.hash', '=', 'maps.hash')
+                // games.hash is utf8 and maps.hash is latin1. Compared directly, MariaDB can't use the
+                // index on maps.hash and scans the whole table for every player.
+                ->leftJoin('maps', 'maps.hash', '=', \DB::raw('CONVERT(games.hash USING latin1)'))
                 ->where('player_game_reports.player_id', $player->id)
                 ->where('game_reports.valid', true)
                 ->where('game_reports.best_report', true)
