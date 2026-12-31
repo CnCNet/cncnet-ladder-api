@@ -2,8 +2,10 @@
 
 namespace App\Http\Services;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 class TwitchService
 {
@@ -37,7 +39,24 @@ class TwitchService
         });
     }
 
+    /**
+     * A Twitch timeout counts as not live. Throwing would stop matchmaking for everyone in the match.
+     */
     public function isUserLive(string $username): bool
+    {
+        try
+        {
+            return $this->fetchIsUserLive($username);
+        }
+        catch (ConnectionException $e)
+        {
+            Log::warning('Twitch live check failed', ['twitch_username' => $username, 'error' => $e->getMessage()]);
+
+            return false;
+        }
+    }
+
+    private function fetchIsUserLive(string $username): bool
     {
         if (empty($this->clientId) || empty($this->clientSecret)) {
             return false;
