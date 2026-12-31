@@ -135,6 +135,7 @@ Route::group(['prefix' => 'admin/map-polls', 'middleware' => ['no-store', 'auth'
     Route::group(['prefix' => '{ladderId}', 'middleware' => 'restrict:canModLadder'], function ()
     {
         Route::get('/', [\App\Http\Controllers\Admin\MapPollController::class, 'show'])->name('admin.map-polls.ladder');
+        Route::get('{pollId}', [\App\Http\Controllers\Admin\MapPollController::class, 'results'])->name('admin.map-polls.results');
 
         Route::group(['middleware' => 'restrict:canAdminLadder'], function ()
         {

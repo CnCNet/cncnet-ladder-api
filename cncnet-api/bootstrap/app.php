@@ -95,6 +95,12 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping(10)
             ->onOneServer();
 
+        // Figures of closed map polls, saved before the monthly QM prune removes their data
+        $schedule->command('map-polls:save-stats')
+            ->everyTenMinutes()
+            ->withoutOverlapping(10)
+            ->onOneServer();
+
         // Ladder event dashboards: recompute live / pending_final events
         $schedule->command('events:compute')
             ->everyFiveMinutes()

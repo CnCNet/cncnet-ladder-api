@@ -66,7 +66,7 @@
                                         <td>{{ $poll->isOpen() ? 'Open' : 'Closed' }}</td>
                                         <td>{{ ($poll->endedAt() ?? $poll->closes_at)->format('j M Y, H:i') }}</td>
                                         <td class="text-end">
-                                            <a href="{{ url("/admin/map-polls/{$ladder->id}/{$poll->id}") }}" class="btn btn-sm btn-secondary">Results</a>
+                                            <a href="{{ route('admin.map-polls.results', [$ladder->id, $poll->id]) }}" class="btn btn-sm btn-secondary">Results</a>
                                             @if ($poll->isOpen())
                                                 <a href="{{ route('map-polls.show', $poll->id) }}" class="btn btn-sm btn-outline-secondary">Voting page</a>
                                                 @if ($canManage)

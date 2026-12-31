@@ -7,8 +7,10 @@ use App\Http\Requests\MapPolls\StoreMapPollRequest;
 use App\Models\Ladder;
 use App\Models\MapPoll;
 use App\Services\MapPolls\MapPollRefused;
+use App\Services\MapPolls\MapPollResults;
 use App\Services\MapPolls\MapPollService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 
@@ -66,6 +68,26 @@ class MapPollController extends Controller
         return $this->polls->close($this->pollFor($ladderId, $pollId))
             ? $redirect->with('success', 'The poll is closed.')
             : $redirect->with('info', 'This poll is already closed.');
+    }
+
+    public function results(Request $request, MapPollResults $results, int $ladderId, int $pollId)
+    {
+        $poll = $this->pollFor($ladderId, $pollId);
+
+        $sort = $request->query('sort');
+        $sort = in_array($sort, MapPollResults::SORTS, true) ? $sort : MapPollResults::DEFAULT_SORT;
+        $direction = $request->query('dir') === 'asc' ? 'asc' : 'desc';
+
+        return view('admin.map-polls.results', [
+            'ladder' => Ladder::findOrFail($ladderId),
+            'poll' => $poll,
+            'sort' => $sort,
+            'direction' => $direction,
+            'rows' => $results->rows($poll, $sort, $direction),
+            'turnout' => $results->turnout($poll),
+            'comments' => $results->comments($poll),
+            'stats' => $results->stats($poll),
+        ]);
     }
 
     private function pollFor(int $ladderId, int $pollId): MapPoll
