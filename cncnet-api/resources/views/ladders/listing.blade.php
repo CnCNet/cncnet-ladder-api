@@ -50,6 +50,16 @@
 @section('content')
     <section class="pt-3 pb-3">
         <div class="container-xl">
+            @if ($mapPoll ?? null)
+                <a href="{{ route('map-polls.show', $mapPoll->id) }}" class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 text-decoration-none" data-map-poll-banner>
+                    <span>
+                        <strong>🗺️ {{ $mapPoll->title }}</strong>
+                        · Open until {{ $mapPoll->closes_at->format('j M Y, H:i') }} UTC
+                    </span>
+                    <span class="fw-bold">Vote on the maps →</span>
+                </a>
+            @endif
+
             @foreach ($eventLinks ?? [] as $eventLink)
                 <a href="{{ $eventLink['url'] }}" class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 text-decoration-none" data-event-link="{{ $eventLink['slug'] }}">
                     <span>
