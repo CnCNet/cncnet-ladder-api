@@ -10,6 +10,7 @@ Route::pattern('ladderId', '[0-9]+');
 Route::pattern('playerId', '[0-9]+');
 Route::pattern('gameId', '[0-9]+');
 Route::pattern('reportId', '[0-9]+');
+Route::pattern('pollId', '[0-9]+');
 Route::pattern('clanId', '[0-9]+');
 Route::pattern('banId', '[0-9]+');
 Route::pattern('id', '[0-9]+');
@@ -116,6 +117,24 @@ Route::group([
     Route::post('recompute', [\App\Http\Controllers\Admin\EventAdminController::class, 'recompute']);
     Route::post('finalise', [\App\Http\Controllers\Admin\EventAdminController::class, 'finalise']);
     Route::post('unfinalise', [\App\Http\Controllers\Admin\EventAdminController::class, 'unfinalise']);
+});
+
+# Map poll admin. Ladder moderators see polls and results; ladder admins also open and close them.
+Route::group(['prefix' => 'admin/map-polls', 'middleware' => ['no-store', 'auth']], function ()
+{
+    Route::get('/', [\App\Http\Controllers\Admin\MapPollController::class, 'index'])
+        ->middleware('restrict:canEditAnyLadders')->name('admin.map-polls');
+
+    Route::group(['prefix' => '{ladderId}', 'middleware' => 'restrict:canModLadder'], function ()
+    {
+        Route::get('/', [\App\Http\Controllers\Admin\MapPollController::class, 'show'])->name('admin.map-polls.ladder');
+
+        Route::group(['middleware' => 'restrict:canAdminLadder'], function ()
+        {
+            Route::post('/', [\App\Http\Controllers\Admin\MapPollController::class, 'store'])->name('admin.map-polls.store');
+            Route::post('{pollId}/close', [\App\Http\Controllers\Admin\MapPollController::class, 'close'])->name('admin.map-polls.close');
+        });
+    });
 });
 
 Route::group(['prefix' => 'admin'], function ()
