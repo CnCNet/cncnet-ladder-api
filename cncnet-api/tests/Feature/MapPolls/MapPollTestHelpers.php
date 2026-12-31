@@ -15,18 +15,16 @@ use App\Models\QmMap;
 use App\Models\QmMatch;
 use App\Models\User;
 use App\Services\MapPolls\MapPollService;
-use Closure;
-use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Tests\Feature\Api\Qm\MatchRequest\QmPlayerHelper;
 
 trait MapPollTestHelpers
 {
     use QmPlayerHelper;
+    use HidesMapPollTables;
 
     private Ladder $ladder;
 
@@ -299,37 +297,5 @@ trait MapPollTestHelpers
             'created_at' => $match->created_at,
             'updated_at' => $match->created_at,
         ]);
-    }
-
-    /**
-     * Runs the callback as if the poll migration had not been run. Renaming commits the test's
-     * transaction, so the next test starts from a fresh database.
-     */
-    private function withoutPollTables(Closure $callback): void
-    {
-        $tables = ['map_poll_votes', 'map_poll_ballots', 'map_poll_maps', 'map_polls'];
-        RefreshDatabaseState::$migrated = false;
-        Schema::disableForeignKeyConstraints();
-
-        try
-        {
-            foreach ($tables as $table)
-            {
-                Schema::rename($table, "hidden_{$table}");
-            }
-
-            $callback();
-        }
-        finally
-        {
-            foreach ($tables as $table)
-            {
-                if (Schema::hasTable("hidden_{$table}"))
-                {
-                    Schema::rename("hidden_{$table}", $table);
-                }
-            }
-            Schema::enableForeignKeyConstraints();
-        }
     }
 }
