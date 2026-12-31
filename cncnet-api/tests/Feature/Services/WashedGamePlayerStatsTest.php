@@ -427,6 +427,21 @@ class WashedGamePlayerStatsTest extends TestCase
         $this->assertArrayNotHasKey(22, $result);
     }
 
+    public function test_map_stats_find_the_map_name_through_the_hash_index(): void
+    {
+        DB::table('maps')->insert(['name' => 'Heck Freezes Over', 'hash' => 'abc123', 'ladder_id' => $this->ladder->id, 'image_hash' => '']);
+        $this->makeWonGame([], ['scen' => 11, 'hash' => 'abc123']);
+
+        DB::enableQueryLog();
+        $result = (new StatsService())->getMapWinLossByPlayer($this->players['a1'], $this->history);
+        $query = collect(DB::getQueryLog())->first(fn ($q) => str_contains($q['query'], 'join `maps`'));
+
+        $this->assertSame('Heck Freezes Over', $result[11]['map']);
+
+        $plan = collect(DB::select('explain ' . $query['query'], $query['bindings']))->firstWhere('table', 'maps');
+        $this->assertStringContainsString('maps_hash_index', (string) $plan->possible_keys);
+    }
+
     public function test_matchups_ignore_washed_games(): void
     {
         $this->makeWonGame();
