@@ -24,6 +24,8 @@ return Application::configure(basePath: dirname(__DIR__))
             Request::HEADER_X_FORWARDED_PREFIX |
             Request::HEADER_X_FORWARDED_TRAEFIK
         );
+        $middleware->prepend(\App\Http\Middleware\LogSlowRequests::class);
+
         $middleware->alias([
             'cache.public' => \App\Http\Middleware\CachePublicMiddleware::class,
             'cache.private' => \App\Http\Middleware\CachePrivateMiddleware::class,
@@ -102,6 +104,11 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onOneServer();
     })
     ->withExceptions(function (Exceptions $exceptions) {
-
+        // Names the request in every logged exception. Timeouts have no stack trace, so this is the only
+        // clue to what was running. Path only: query strings can hold tokens.
+        $exceptions->context(fn () => isset($_SERVER['REQUEST_URI']) ? [
+            'method' => $_SERVER['REQUEST_METHOD'] ?? null,
+            'path' => strtok($_SERVER['REQUEST_URI'], '?'),
+        ] : []);
     })
     ->create();
