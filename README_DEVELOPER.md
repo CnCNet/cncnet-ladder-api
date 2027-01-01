@@ -15,7 +15,7 @@
 You are ready to go !
 
 - Open up [http://localhost:3000](http://localhost:3000)
-- Watch scss for changes: `npm run watch`
+- Compile and watch scss/typescript: `docker exec -it dev_cncnet_ladder_app npm run dev`
 - Access to phpmyadmin: open up [http://localhost:8080](http://localhost:8080)
 - Access to database with you dbms : host:localhost port:3307 user:DB_USER pass:DB_PASS
 - Open a shell : `docker exec -it dev_cncnet_ladder_app bash`
@@ -30,10 +30,10 @@ docker exec -it dev_cncnet_ladder_app php artisan queue:listen --queue=findmatch
 
 #### Scheduler
 
-By default, the cron does not run in the dev env. You can manually start it using the command :
+By default, the cron does not run in the dev env. You can manually run the tasks that are due using the command :
 
 ```
-docker exec -it dev_cncnet_ladder_app php artisan scheduler:run
+docker exec -it dev_cncnet_ladder_app php artisan schedule:run
 ```
 
 #### npm
@@ -68,9 +68,9 @@ Replace user with the host user
 
 You either forgot to generate the key or your env variable are not up to date
 
-- Generate key : `docker exec cncnet_ladder_app php artisan key:generate`
+- Generate key : `docker exec dev_cncnet_ladder_app php artisan key:generate`
 or
-- Update env : rebuild docker with `docker-compose -f .\docker-dev-compose.yml up -d`.
+- Update env : rebuild docker with `docker compose -f docker-compose.dev.yml up -d`.
 
 ## SQLSTATE[42S02]: Base table or view not found ...
 
@@ -78,4 +78,4 @@ Your database is empty or missing tables
 
 - Restore from a backup
 or
-- Run migrations : `docker exec cncnet_ladder_app php artisan migrate`
+- Run migrations : `docker exec dev_cncnet_ladder_app php artisan migrate`

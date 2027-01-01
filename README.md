@@ -5,8 +5,8 @@ This is the main repository for the CnCNet Ladder API.
 
 ## Getting started
 - Set up docker on your computer (either docker desktop or docker engine with docker-compose)
-- Copy `.env-example` to `.env` and configure docker related env.  
-- Copy `cncnet-api/.env-example` to `.env` and configure laravel related env.
+- Copy `.env.example` to `.env` and configure docker related env.  
+- Copy `cncnet-api/.env.example` to `cncnet-api/.env` and configure laravel related env.
 
 ### Production
 
@@ -121,7 +121,7 @@ The docker-compose.yml will mount a few volumes :
 - `./storage` on `/app/storage` in `app` container to store laravel storage.
 - Two directory used by caddy under the hood : `./caddy/data` and `./caddy/config` in `app` container
 - The named volume `cncnet-ladder-db` on `/var/lib/mysql` in `mysql` container for the database.
-- `./backups` on `/storage` in `db-backups` container to store database backups.
+- `./backups` on `/backup` in `db-backup` container to store database backups.
 - `./docker/elogen/crontab` in `/etc/cron.d/elogen-cron` in `elogen` container to configure the cron for the elogen.
 - `./storage/app/rating` in `/data` in `elogen` container to store the generated files for the elo ranking.
 
@@ -136,7 +136,7 @@ the workflow "build-and-deploy" run. This workflow consists of two jobs.
 
 ##### Build
 
-It will build all containers by using the Dockerfile at `docker/frankenphp`.
+It will build all containers by using the Dockerfiles at `docker/frankenphp` (app) and `docker/workers` (queue and scheduler).
 There is a container for the **app**, one for the **queues** and one for the **scheduler** (cron). Once all these 3 containers are built, they are 
 published to the GitHub Container Registry (ghcr) and tagged with `latest`.
 
@@ -153,7 +153,12 @@ This job will simply :
 
 - Uplaod the docker-compose file `docker-compose.yml` to the server in the target directory using scp.
 - Connect in ssh and stop the current service, pull the new images and start again the service.
-- It will also run `php artisan config:cache` in the containers.
+
+It does **not** run database migrations. If the release has any, run them after the deploy:
+
+```
+docker exec cncnet_ladder_app_prod php artisan migrate --force
+```
 
 ### Development
 [README_DEVELOPER](./README_DEVELOPER.md)
