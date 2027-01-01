@@ -68,12 +68,33 @@ class MapPollVotingTest extends TestCase
         return '/name="' . $list . '\[\]" value="' . $id . '"[^>]*?\schecked[\s>]/';
     }
 
+    public function test_a_guest_sees_the_title_for_link_previews_but_no_ballot(): void
+    {
+        $poll = $this->openPoll(title: 'January map poll');
+
+        $this->get("/map-polls/{$poll->id}")
+            ->assertOk()
+            ->assertSee('<meta property="og:title" content="January map poll - CnCNet" />', false)
+            ->assertSee('Log in to vote')
+            ->assertDontSee('data-map-poll', false);
+        $this->post("/map-polls/{$poll->id}", ['likes' => [$this->mapIds($poll)[0]]])->assertRedirect('/auth/login');
+    }
+
+    public function test_a_guest_is_not_told_about_private_or_unknown_polls(): void
+    {
+        $poll = $this->openPoll(title: 'Secret poll');
+        \Illuminate\Support\Facades\DB::table('ladders')->where('id', $this->ladder->id)->update(['private' => true]);
+
+        $this->get("/map-polls/{$poll->id}")->assertRedirect('/auth/login');
+        $this->get('/map-polls/999999')->assertRedirect('/auth/login');
+    }
+
     public function test_a_guest_is_sent_to_sign_in_and_returned_to_the_poll(): void
     {
         $poll = $this->openPoll();
         DB::table('users')->where('id', $this->voter->id)->update(['email' => 'alice@test.com']);
 
-        $this->get("/map-polls/{$poll->id}")->assertRedirect('/auth/login');
+        $this->get("/map-polls/{$poll->id}")->assertOk();
         $this->post('/auth/login', ['email' => 'alice@test.com', 'password' => 'alice'])
             ->assertRedirect("/map-polls/{$poll->id}");
     }

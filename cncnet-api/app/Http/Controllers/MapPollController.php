@@ -23,6 +23,12 @@ class MapPollController extends Controller
     {
         $poll = MapPoll::with('ladder', 'maps')->find($pollId);
         $user = $request->user();
+
+        if ($user === null)
+        {
+            return $this->showToGuest($poll);
+        }
+
         abort_if($poll === null || !$poll->ladder->allowedToView($user), 404);
 
         $refusal = $this->polls->refusalReason($poll, $user);
@@ -37,6 +43,20 @@ class MapPollController extends Controller
             'dislikes' => $votes->where('is_like', false)->pluck('map_poll_map_id')->all(),
             'comment' => $ballot?->comment,
         ]);
+    }
+
+    /** The poll's title and a login link. Nothing about polls on private ladders, or whether they exist. */
+    private function showToGuest(?MapPoll $poll)
+    {
+        if ($poll === null || !$poll->ladder->allowedToView(null))
+        {
+            return redirect()->guest('/auth/login');
+        }
+
+        // Brings them back here after logging in.
+        redirect()->setIntendedUrl(route('map-polls.show', $poll->id));
+
+        return view('map-polls.guest', ['poll' => $poll]);
     }
 
     public function saveBallot(SaveMapPollBallotRequest $request, int $pollId): RedirectResponse
