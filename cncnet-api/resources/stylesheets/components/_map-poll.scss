@@ -1,0 +1,117 @@
+$map-poll-liked: $color-green;
+$map-poll-disliked: #bb2d3b;
+
+.map-poll-card {
+    min-width: 0;
+    // Drawn outside the card, so voting does not move the layout
+    outline: 3px solid transparent;
+
+    &:has(.map-poll-check-likes:checked) {
+        outline-color: $map-poll-liked;
+    }
+
+    &:has(.map-poll-check-dislikes:checked) {
+        outline-color: $map-poll-disliked;
+    }
+}
+
+// Both buttons look the same until selected, so colour always means a vote
+.map-poll-button {
+    --#{$prefix}btn-color: #adb5bd;
+    --#{$prefix}btn-bg: transparent;
+    --#{$prefix}btn-border-color: #6c757d;
+    --#{$prefix}btn-border-width: 2px;
+    --#{$prefix}btn-hover-color: #fff;
+    --#{$prefix}btn-hover-bg: transparent;
+    --#{$prefix}btn-hover-border-color: #ced4da;
+    --#{$prefix}btn-font-weight: 600;
+    // Equal widths, wide enough that the longer selected label does not resize them
+    flex: 1 1 6.5rem;
+    white-space: nowrap;
+}
+
+.map-poll-when-on {
+    display: none;
+}
+
+.btn-check:checked + .map-poll-button {
+    .map-poll-when-off {
+        display: none;
+    }
+
+    .map-poll-when-on {
+        display: inline;
+    }
+}
+
+@mixin map-poll-selected($background, $text) {
+    --#{$prefix}btn-active-color: #{$text};
+    --#{$prefix}btn-active-bg: #{$background};
+    --#{$prefix}btn-active-border-color: #{$background};
+
+    // The hover style would otherwise replace the selected one under the mouse
+    &:hover {
+        color: $text;
+        background: $background;
+        border-color: $background;
+    }
+}
+
+.map-poll-check-likes:checked + .map-poll-button {
+    @include map-poll-selected($map-poll-liked, #000);
+}
+
+.map-poll-check-dislikes:checked + .map-poll-button {
+    @include map-poll-selected($map-poll-disliked, #fff);
+}
+
+// Limit reached
+.btn-check:disabled + .map-poll-button {
+    --#{$prefix}btn-disabled-color: #adb5bd;
+    --#{$prefix}btn-disabled-bg: transparent;
+    --#{$prefix}btn-disabled-border-color: #6c757d;
+    --#{$prefix}btn-disabled-opacity: 0.4;
+    pointer-events: auto;
+    cursor: not-allowed;
+}
+
+.map-poll-image {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: contain;
+    background: #000;
+}
+
+.map-poll-no-image {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #6c757d;
+}
+
+.map-poll-name {
+    font-size: 0.95rem;
+    // Long map names have no spaces to break on
+    overflow-wrap: anywhere;
+}
+
+// Stays at the bottom of the screen while the maps scroll
+.map-poll-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    background: #0f1113;
+    border-top: 1px solid #6c757d;
+}
+
+// Keyboard focus is on the hidden checkbox, so show it on the label
+.map-poll .btn-check:focus-visible + .btn {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}

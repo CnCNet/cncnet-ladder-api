@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -81,6 +82,8 @@ class AnonymizeUserAction
 
             $this->scrubQmConnectionData($playerIds);
             $this->eraseMatchReportText($memberIds);
+            // The whole group: a ballot may be held under an account erased earlier.
+            $this->eraseMapPollComments($group->pluck('id'));
             $this->deletionService->removeQueueEntries($members);
 
             return $captured;
@@ -245,6 +248,21 @@ class AnonymizeUserAction
 
         $messages()->pending()->update(['failed_at' => now(), 'next_attempt_at' => null, 'last_error' => 'Account deleted']);
         $messages()->update(['body' => null]);
+    }
+
+    /** Erases the comments on map poll ballots. The votes stay in the totals. */
+    private function eraseMapPollComments(Collection $groupIds): void
+    {
+        // Deploys do not run migrations.
+        if (!Schema::hasTable('map_poll_ballots'))
+        {
+            return;
+        }
+
+        // Not through the model: updated_at decides which of a group's ballots counts.
+        DB::table('map_poll_ballots')
+            ->where(fn ($q) => $q->whereIn('user_id', $groupIds)->orWhereIn('primary_user_id', $groupIds))
+            ->update(['comment' => null]);
     }
 
     /**

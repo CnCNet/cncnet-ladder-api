@@ -8,6 +8,11 @@ use App\Mail\AccountAnonymizedMail;
 use App\Mail\AccountDeletionScheduledMail;
 use App\Models\BanEvasionHash;
 use App\Models\IpAddress;
+use App\Models\MapPoll;
+use App\Models\MapPollBallot;
+use App\Services\MapPolls\MapPollResults;
+use App\Services\MapPolls\MapPollService;
+use Tests\Feature\MapPolls\HidesMapPollTables;
 use App\Models\MatchReportThread;
 use App\Models\MatchReportMessage;
 use App\Models\MatchReport;
@@ -34,6 +39,7 @@ class AnonymizeUserActionTest extends TestCase
 {
     use RefreshDatabase;
     use AccountDeletionTestHelpers;
+    use HidesMapPollTables;
 
     private $ladder;
     private $history;
@@ -630,5 +636,66 @@ class AnonymizeUserActionTest extends TestCase
         $message->forceFill($state)->save();
 
         return $message;
+    }
+
+    /** Stores a ballot with one vote, held under the primary account given. */
+    private function makeBallot(MapPoll $poll, User $savedBy, User $heldBy, string $comment): MapPollBallot
+    {
+        $ballot = MapPollBallot::create([
+            'map_poll_id' => $poll->id,
+            'user_id' => $savedBy->id,
+            'primary_user_id' => $heldBy->id,
+            'comment' => $comment,
+        ]);
+        $ballot->votes()->create(['map_poll_map_id' => $poll->maps()->first()->id, 'is_like' => true]);
+
+        return $ballot;
+    }
+
+    private function makeMapPoll(): MapPoll
+    {
+        return app(MapPollService::class)->open($this->ladder, 'Map feedback', now()->addWeek());
+    }
+
+    public function test_map_poll_comments_of_the_whole_group_are_erased_and_votes_are_kept(): void
+    {
+        [$primary, $dup] = $this->makeGroup('p', 1);
+        $other = $this->makeUser('other');
+        $poll = $this->makeMapPoll();
+        $mine = $this->makeBallot($poll, $dup, $primary, 'my comment');
+        $theirs = $this->makeBallot($poll, $other, $other, 'their comment');
+        $savedAt = $mine->updated_at->toDateTimeString();
+        $this->travel(1)->hours();
+
+        $this->action()->execute($primary);
+
+        $this->assertNull(DB::table('map_poll_ballots')->where('id', $mine->id)->value('comment'));
+        $this->assertSame($savedAt, $mine->fresh()->updated_at->toDateTimeString());
+        $this->assertSame('their comment', $theirs->fresh()->comment);
+        $this->assertSame(['their comment'], app(MapPollResults::class)->comments($poll)->all());
+        $this->assertSame(2, app(MapPollResults::class)->rows($poll, 'likes', 'desc')->first()['likes']);
+    }
+
+    public function test_a_map_poll_comment_held_under_an_already_erased_account_is_erased(): void
+    {
+        [$primary, $dup] = $this->makeGroup('h', 1);
+        DB::table('users')->where('id', $primary->id)->update(['anonymized_at' => '2026-01-01 00:00:00']);
+        $ballot = $this->makeBallot($this->makeMapPoll(), $primary, $primary, 'old comment');
+
+        $this->action()->execute($dup->fresh());
+
+        $this->assertNull($ballot->fresh()->comment);
+    }
+
+    public function test_erasure_works_before_the_map_poll_tables_exist(): void
+    {
+        $user = $this->makeUser('early');
+
+        $this->withoutPollTables(function () use ($user)
+        {
+            $this->action()->execute($user);
+
+            $this->assertNotNull($user->fresh()->anonymized_at);
+        });
     }
 }

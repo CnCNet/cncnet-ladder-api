@@ -157,4 +157,33 @@ class ActiveMatchesTest extends TestCase
         $this->assertSame('somestreamer', $entry['twitchProfile']);
         $this->assertTrue($entry['twitchLiveAtStart']);
     }
+
+    public function test_response_is_cached_briefly(): void
+    {
+        $this->spawnMatch(Ladder::ONE_VS_ONE, 2);
+        $this->fetchPlayers();
+        DB::table('qm_match_states')->delete();
+
+        $url = '/api/v1/qm/ladder/' . $this->ladder->abbreviation . '/active_matches';
+        $this->getJson($url)->assertOk()->assertJsonCount(1, $this->ladder->abbreviation);
+
+        $this->travel(16)->seconds();
+        $this->getJson($url)->assertOk()->assertJsonCount(0, $this->ladder->abbreviation);
+    }
+
+    public function test_all_returns_public_ladders_only(): void
+    {
+        $this->spawnMatch(Ladder::ONE_VS_ONE, 2);
+        DB::table('ladders')->where('id', $this->ladder->id)->update(['private' => false]);
+        $this->getJson('/api/v1/qm/ladder/all/active_matches')->assertOk()->assertJsonCount(1, $this->ladder->abbreviation);
+
+        $this->travel(16)->seconds();
+        DB::table('ladders')->where('id', $this->ladder->id)->update(['private' => true]);
+        $this->getJson('/api/v1/qm/ladder/all/active_matches')->assertOk()->assertJsonMissingPath($this->ladder->abbreviation);
+    }
+
+    public function test_unknown_ladder_is_rejected(): void
+    {
+        $this->getJson('/api/v1/qm/ladder/no-such-ladder/active_matches')->assertStatus(400);
+    }
 }

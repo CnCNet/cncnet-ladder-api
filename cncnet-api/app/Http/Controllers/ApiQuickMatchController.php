@@ -26,10 +26,13 @@ use DateTime;
 use Illuminate\Support\Facades\DB;
 use Exception;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class ApiQuickMatchController extends Controller
 {
+    private const ACTIVE_MATCHES_CACHE_SECONDS = 15;
+
     private $ladderService;
     private $playerService;
     private $quickMatchService;
@@ -117,16 +120,17 @@ class ApiQuickMatchController extends Controller
      */
     public function getActiveMatches(Request $request, string $ladderAbbrev)
     {
-        $games = [];
-
-        if ($ladderAbbrev == "all")
+        // Clients poll this. The response headers only allow caching outside the app, so without this
+        // every request that gets here runs all the queries.
+        return Cache::remember("getActiveMatches/$ladderAbbrev", self::ACTIVE_MATCHES_CACHE_SECONDS, function () use ($ladderAbbrev)
         {
             $ladders = Ladder::query()
-                ->where('private', '=', false)
+                ->when(
+                    $ladderAbbrev == "all",
+                    fn ($q) => $q->where('private', '=', false),
+                    fn ($q) => $q->where('abbreviation', '=', $ladderAbbrev)->limit(1)
+                )
                 ->with([
-                    'current_history' => function ()
-                    {
-                    },
                     'sides',
                     'recent_spawned_matches',
                     'recent_spawned_matches.players',
@@ -137,43 +141,25 @@ class ApiQuickMatchController extends Controller
                 ])
                 ->get();
 
-            $ladders->each(function (Ladder $ladder) use (&$games)
+            if ($ladderAbbrev != "all" && $ladders->isEmpty())
+            {
+                abort(400, "Invalid ladder provided");
+            }
+
+            $games = [];
+
+            foreach ($ladders as $ladder)
             {
                 $games[$ladder->abbreviation] = $this->getActiveMatchesByLadder($ladder);
-            });
-        }
-        else
-        {
-            $ladder = Ladder::query()
-                ->where('abbreviation', '=', $ladderAbbrev)
-                ->with([
-                    'current_history' => function ($q)
-                    {
-                    },
-                    'sides',
-                    'recent_spawned_matches',
-                    'recent_spawned_matches.players',
-                    'recent_spawned_matches.players.clan:id,short',
-                    'recent_spawned_matches.players.player:id,user_id,username',
-                    'recent_spawned_matches.players.player.user:id,twitch_profile,youtube_profile',
-                    'recent_spawned_matches.map',
-                ])
-                ->first();
+            }
 
-            $games[$ladder->abbreviation] = $this->getActiveMatchesByLadder($ladder);
-        }
-
-        return $games;
+            return $games;
+        });
     }
 
     private function getActiveMatchesByLadder(Ladder $ladder)
     {
         $sides = $ladder->sides->pluck('name', 'local_id')->toArray();
-
-        if ($ladder == null)
-        {
-            abort(400, "Invalid ladder provided");
-        }
 
         //get all recent QMs that whose games have spawned. (state_type_id == 5)
         $qms = $ladder->recent_spawned_matches;

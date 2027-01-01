@@ -38,12 +38,16 @@ class Ladder extends Model
         'match_reports_enabled',
     ];
 
+    /** Both checks are needed: some clan ladders have only the type set. */
+    public function isClanLadder(): bool
+    {
+        return $this->clans_allowed || $this->ladder_type === self::CLAN_MATCH;
+    }
+
     /** Match reports are switched on and this is not a clan ladder. */
     public function acceptsMatchReports(): bool
     {
-        return $this->match_reports_enabled
-            && !$this->clans_allowed
-            && $this->ladder_type !== self::CLAN_MATCH;
+        return $this->match_reports_enabled && !$this->isClanLadder();
     }
 
     public function allowedToView($user)
