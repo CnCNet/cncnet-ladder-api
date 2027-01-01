@@ -427,19 +427,75 @@ class WashedGamePlayerStatsTest extends TestCase
         $this->assertArrayNotHasKey(22, $result);
     }
 
-    public function test_map_stats_find_the_map_name_through_the_hash_index(): void
+    private function mapStats(): array
     {
-        DB::table('maps')->insert(['name' => 'Heck Freezes Over', 'hash' => 'abc123', 'ladder_id' => $this->ladder->id, 'image_hash' => '']);
-        $this->makeWonGame([], ['scen' => 11, 'hash' => 'abc123']);
+        return (new StatsService())->getMapWinLossByPlayer($this->players['a1'], $this->history);
+    }
 
-        DB::enableQueryLog();
-        $result = (new StatsService())->getMapWinLossByPlayer($this->players['a1'], $this->history);
-        $query = collect(DB::getQueryLog())->first(fn ($q) => str_contains($q['query'], 'join `maps`'));
+    private function insertMap(string $name, string $hash, int $ladderId): int
+    {
+        return DB::table('maps')->insertGetId(['name' => $name, 'hash' => $hash, 'ladder_id' => $ladderId, 'image_hash' => '']);
+    }
 
-        $this->assertSame('Heck Freezes Over', $result[11]['map']);
+    public function test_map_stats_without_scen_are_split_by_the_assigned_map(): void
+    {
+        [$first, $second] = QmMap::where('ladder_id', $this->ladder->id)->orderBy('id')->get()->all();
+        $first->update(['description' => 'Dry Heat']);
+        $second->update(['description' => 'Bridgehead']);
 
-        $plan = collect(DB::select('explain ' . $query['query'], $query['bindings']))->firstWhere('table', 'maps');
-        $this->assertStringContainsString('maps_hash_index', (string) $plan->possible_keys);
+        $this->makeWonGame([], ['scen' => null, 'qm_map_id' => $first->id]);
+        $this->makeWonGame([], ['scen' => null, 'qm_map_id' => $first->id]);
+        $this->makeGame($this->rows(self::LOSS, self::WIN), true, null, null, ['scen' => null, 'qm_map_id' => $second->id]);
+
+        $result = $this->mapStats();
+
+        $this->assertSame(['Bridgehead', 'Dry Heat'], array_keys($result));
+        $this->assertSame([2, 0, 2], [$result['Dry Heat']['won'], $result['Dry Heat']['lost'], $result['Dry Heat']['total']]);
+        $this->assertSame([0, 1, 1], [$result['Bridgehead']['won'], $result['Bridgehead']['lost'], $result['Bridgehead']['total']]);
+        $this->assertSame($first->map_id, $result['Dry Heat']['map']->id);
+    }
+
+    public function test_map_stats_count_a_game_once_when_maps_share_its_hash(): void
+    {
+        $this->insertMap('Other ladder copy', 'abc123', $this->ladder->id + 1);
+        $own = $this->insertMap('Heck Freezes Over', 'abc123', $this->ladder->id);
+        $this->insertMap('Later copy', 'abc123', $this->ladder->id);
+        $this->makeWonGame([], ['scen' => null, 'hash' => 'abc123']);
+
+        $result = $this->mapStats();
+
+        $this->assertSame(['Heck Freezes Over'], array_keys($result));
+        $this->assertSame(1, $result['Heck Freezes Over']['won']);
+        $this->assertSame(1, $result['Heck Freezes Over']['total']);
+        $this->assertSame($own, $result['Heck Freezes Over']['map']->id);
+    }
+
+    public function test_map_stats_prefer_the_reported_name_over_the_map_file_name(): void
+    {
+        $this->insertMap('xmp22s8.map', 'abc123', $this->ladder->id);
+        $this->makeWonGame([], ['scen' => '"Arctic Circle "', 'hash' => 'abc123']);
+
+        $this->assertSame(['Arctic Circle'], array_keys($this->mapStats()));
+    }
+
+    public function test_map_stats_group_games_on_unknown_maps(): void
+    {
+        $this->makeWonGame([], ['scen' => null, 'hash' => 'missing']);
+
+        $result = $this->mapStats();
+
+        $this->assertSame(['Unknown map'], array_keys($result));
+        $this->assertNull($result['Unknown map']['map']);
+    }
+
+    public function test_map_stats_view_shows_the_map_preview(): void
+    {
+        $this->insertMap('Heck Freezes Over', 'abc123', $this->ladder->id);
+        $this->makeWonGame([], ['scen' => null, 'hash' => 'abc123']);
+
+        $this->view('ladders.player._player-map-stats', ['history' => $this->history, 'playerWinLossByMaps' => $this->mapStats()])
+            ->assertSee('Heck Freezes Over')
+            ->assertSee('/abc123.png');
     }
 
     public function test_matchups_ignore_washed_games(): void

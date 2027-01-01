@@ -5,6 +5,7 @@ namespace App\Http\Services;
 use App\Models\Clan;
 use App\Models\Ladder;
 use App\Models\LadderHistory;
+use App\Models\Map;
 use App\Models\Player;
 use App\Models\QmMatch;
 use App\Models\QmMatchPlayer;
@@ -168,15 +169,12 @@ class StatsService
             $from = $now->copy()->startOfMonth()->toDateTimeString();
             $to = $now->copy()->endOfMonth()->toDateTimeString();
 
-            // Use direct query with aggregation to avoid conflicts with playerGames() select
-            // Join maps table to get map name, group by scen
-            $playerGamesByMaps = \DB::table('player_game_reports')
+            // maps is not joined here: several maps can share a hash, which would count a game once per copy.
+            $rows = \DB::table('player_game_reports')
                 ->join('game_reports', 'game_reports.id', '=', 'player_game_reports.game_report_id')
                 ->join('games', 'games.id', '=', 'game_reports.game_id')
                 ->join('stats2', 'player_game_reports.stats_id', '=', 'stats2.id')
-                // games.hash is utf8 and maps.hash is latin1. Compared directly, MariaDB can't use the
-                // index on maps.hash and scans the whole table for every player.
-                ->leftJoin('maps', 'maps.hash', '=', \DB::raw('CONVERT(games.hash USING latin1)'))
+                ->leftJoin('qm_maps', 'qm_maps.id', '=', 'games.qm_map_id')
                 ->where('player_game_reports.player_id', $player->id)
                 ->where('game_reports.valid', true)
                 ->where('game_reports.best_report', true)
@@ -184,25 +182,48 @@ class StatsService
                 ->where('player_game_reports.draw', false)
                 ->whereBetween('player_game_reports.created_at', [$from, $to])
                 ->selectRaw('
+                    qm_maps.map_id,
+                    qm_maps.description,
+                    games.hash,
                     games.scen,
-                    MAX(maps.name) as map,
                     SUM(CASE WHEN player_game_reports.won = 1 THEN 1 ELSE 0 END) as won,
                     SUM(CASE WHEN player_game_reports.won = 0 THEN 1 ELSE 0 END) as lost,
                     COUNT(*) as total
                 ')
-                ->groupBy('games.scen')
+                ->groupBy('qm_maps.map_id', 'qm_maps.description', 'games.hash', 'games.scen')
                 ->get();
 
+            $columns = ['id', 'ladder_id', 'name', 'hash', 'image_hash'];
+            $mapsById = Map::whereIn('id', $rows->pluck('map_id')->filter()->unique())->get($columns)->keyBy('id');
+
+            // Games from before qm_map_id was recorded only have the hash. Of the maps sharing it, prefer this ladder's.
+            $mapsByHash = Map::whereIn('hash', $rows->whereNull('map_id')->pluck('hash')->filter()->unique())
+                ->orderBy('id')
+                ->get($columns)
+                ->sortBy(fn ($map) => $map->ladder_id == $history->ladder_id ? 0 : 1)
+                ->unique('hash')
+                ->keyBy('hash');
+
             $mapResults = [];
-            foreach ($playerGamesByMaps as $pg)
+            foreach ($rows as $row)
             {
-                $mapResults[$pg->scen] = [
-                    "map" => $pg->map,
-                    "won" => $pg->won,
-                    "lost" => $pg->lost,
-                    "total" => $pg->total
-                ];
+                $map = $mapsById->get($row->map_id) ?? $mapsByHash->get($row->hash);
+
+                // scen is the name the game reported. It is missing since late 2025, but for older games it reads
+                // better than maps.name, which is often a file name.
+                $name = collect([$row->description, trim((string) $row->scen, " \""), $map?->name])
+                    ->map(fn ($name) => trim((string) $name))
+                    ->first(fn ($name) => $name !== '' && $name !== '0') ?? 'Unknown map';
+
+                $mapResults[$name] ??= ["map" => $map, "won" => 0, "lost" => 0, "total" => 0];
+                $mapResults[$name]["map"] ??= $map;
+                $mapResults[$name]["won"] += (int) $row->won;
+                $mapResults[$name]["lost"] += (int) $row->lost;
+                $mapResults[$name]["total"] += (int) $row->total;
             }
+
+            ksort($mapResults, SORT_NATURAL | SORT_FLAG_CASE);
+
             return $mapResults;
         });
     }
