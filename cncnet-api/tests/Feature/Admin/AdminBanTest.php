@@ -21,11 +21,16 @@ class AdminBanTest extends TestCase
     private User $mod;
     private User $target;
     private Player $player;
+    private Carbon $now;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->withoutVite();
+
+        // Before the ladder history is made: the page needs one for the current month.
+        $this->now = Carbon::parse('2026-12-06 12:00:00');
+        Carbon::setTestNow($this->now);
 
         $this->ladder = $this->makeLadder();
         $this->makeLadderHistory($this->ladder);
@@ -112,9 +117,6 @@ class AdminBanTest extends TestCase
 
     public function test_posting_a_new_24_hour_ban_starts_it_and_the_history_lists_it(): void
     {
-        $now = Carbon::parse('2026-12-06 12:00:00');
-        Carbon::setTestNow($now);
-
         $this->postNewBan()
             ->assertRedirect($this->base())
             ->assertSessionHas('success', 'Ban Starts immediately');
@@ -122,7 +124,7 @@ class AdminBanTest extends TestCase
         $this->assertSame(1, Ban::where('user_id', $this->target->id)->count());
         $ban = Ban::where('user_id', $this->target->id)->first();
         $this->assertSame(4, (int) $ban->ban_type);
-        $this->assertTrue($ban->expires->equalTo($now->copy()->addHours(24)));
+        $this->assertTrue($ban->expires->equalTo($this->now->copy()->addHours(24)));
 
         $html = $this->actingAs($this->mod)->get($this->base())->assertOk()->getContent();
         $this->assertStringContainsString('24 Hours', $html);
@@ -130,8 +132,7 @@ class AdminBanTest extends TestCase
 
     public function test_ending_an_active_24_hour_ban_sets_expiry_to_now_and_unblocks_the_user(): void
     {
-        $now = Carbon::parse('2026-12-06 12:00:00');
-        Carbon::setTestNow($now->copy()->subHour());
+        Carbon::setTestNow($this->now->copy()->subHour());
         $ban = new Ban([
             'admin_id' => $this->mod->id,
             'user_id' => $this->target->id,
@@ -140,14 +141,14 @@ class AdminBanTest extends TestCase
             'plubic_reason' => 'Toxic chat',
         ]);
         $ban->checkStartBan(true);
-        Carbon::setTestNow($now);
+        Carbon::setTestNow($this->now);
 
         $this->actingAs($this->mod)->post($this->base() . '/editban/' . $ban->id, [
             'ban_type' => Ban::BAN24H,
             'end_ban' => 1,
         ])->assertRedirect($this->base())->assertSessionHas('success', 'Ban has ended.');
 
-        $this->assertTrue($ban->fresh()->expires->equalTo($now));
+        $this->assertTrue($ban->fresh()->expires->equalTo($this->now));
         $this->assertNull($this->target->fresh()->getBan(true));
     }
 }
