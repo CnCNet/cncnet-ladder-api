@@ -472,7 +472,7 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
      */
     public function getLiveUserTier($history)
     {
-        $userRating = $this->getEffectiveUserRatingForLadder($history->ladder);
+        $userRating = $this->getEffectiveUserRatingForLadder($history->ladder->id);
         return UserRatingService::getTierByLadderRules($userRating->rating, $history->ladder);
     }
 
@@ -490,18 +490,8 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
 
         if ($userTier == null)
         {
-            $tier = null;
-            $userRating = $this->userRating;
-
-            if ($userRating)
-            {
-                $tier = UserRatingService::getTierByLadderRules($userRating->rating, $ladder);
-            }
-            else
-            {
-                $tier = UserRatingService::getTierByLadderRules(UserRating::$DEFAULT_RATING, $ladder);
-            }
-
+            $userRating = $this->getEffectiveUserRatingForLadder($ladder->id);
+            $tier = UserRatingService::getTierByLadderRules($userRating->rating, $ladder);
             $userTier = UserTier::createNew($this->id, $ladder->id, $tier);
         }
 
