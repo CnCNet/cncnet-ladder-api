@@ -120,10 +120,12 @@ Route::group([
 });
 
 # Map poll voting. Outside the 'cache.public' ladder group - these responses are per user.
-Route::group(['prefix' => 'map-polls/{pollId}', 'middleware' => ['no-store', 'auth']], function ()
+# Guests can open the page, so link previews show the poll's title. Voting needs an account.
+Route::group(['prefix' => 'map-polls/{pollId}', 'middleware' => 'no-store'], function ()
 {
     Route::get('/', [\App\Http\Controllers\MapPollController::class, 'show'])->name('map-polls.show');
-    Route::post('/', [\App\Http\Controllers\MapPollController::class, 'saveBallot'])->name('map-polls.ballot');
+    Route::post('/', [\App\Http\Controllers\MapPollController::class, 'saveBallot'])
+        ->middleware('auth')->name('map-polls.ballot');
 });
 
 # Map poll admin. Ladder moderators see polls and results; ladder admins also open and close them.
