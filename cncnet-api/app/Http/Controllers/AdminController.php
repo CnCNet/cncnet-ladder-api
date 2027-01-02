@@ -1889,10 +1889,12 @@ class AdminController extends Controller
             $request->merge(['player_name' => trim($request->input('player_name'))]);
         }
 
+        $maxLength = \App\Models\Ladder::find($ladderId)?->nicknameMaxLength() ?? \App\Models\Ladder::NICKNAME_MAX_LENGTH;
+
         try
         {
             $this->validate($request, [
-                'player_name' => 'required|string|regex:/^[a-zA-Z0-9_\[\]\{\}\^\`\-\\x7c]+$/|max:11', //\x7c = | aka pipe
+                'player_name' => 'required|string|regex:/^[a-zA-Z0-9_\[\]\{\}\^\`\-\\x7c]+$/|max:' . $maxLength, //\x7c = | aka pipe
             ]);
         }
         catch (ValidationException $e)

@@ -1,21 +1,21 @@
-## Player ratings
+# Player ratings and tiers
 
-- `player_ratings` table contains elo rating. 
-- `player_histories` contains past `ladder_history_id`, `player_id` and `tier`.
+ELO ratings decide which tier (league) a user is in. They are separate from ladder points, which are earned per month and decide the rankings.
 
+## Tables
 
-### How player tier is updated:
+- `user_ratings`: the ELO rating per user and ladder. Read-only for the Laravel app: `UserRating::save()` and `delete()` throw. Duplicate accounts use the rating of their primary account.
+- `user_tiers`: the tier per user and ladder, and whether the user can play both tiers (`both_tiers`).
+- `player_histories`: the tier a player had in each `ladder_history_id`.
+- `player_ratings`: the old ratings per player, being phased out in favour of `user_ratings`.
 
-1. Monthly, `recalculatePlayersTiersByLadderHistory` is called.
-    - It gets all `player_histories` for the previous month.
-    - It takes the player ratings from that month. 
-    - It checks the tier 2 rating value set by the ladder admin page and compares it against their rating. If its below X, they're assigned tier 2.
+A user without a rating on a ladder is treated as 1200.
 
-2. New players registering to the ladder will get 1200 as a base player_rating elo. It is also the ladder value that the ladder checks for Blitz. 
+## How a user's tier is set
 
-3. If a user has a `player_rating` from a game like RA2 or YR, but does not have any for Blitz, it will take the highest rating from either game. This stops experienced players from RA2/YR coming into the wrong tier, if they've never played the ladder type before.
+1. Ladder admins set a tier 2 rating in the ladder's Quick Match rules (`tier2_rating`). A rating above it means tier 1; a rating equal to or below it means tier 2.
+2. The first time a user's tier on a ladder is needed, it is calculated and saved in `user_tiers` (`User::getUserLadderTier()`).
+3. After that, the saved tier is used. Nothing recalculates it automatically: the scheduled `update_player_ratings` command is disabled.
+4. An admin can change the tier by hand, or let the user play both tiers, at `/admin/players/ratings`. That page lists the ratings but can't recalculate them.
 
-### Player ratings 
-1. Can be seen in the admin `/admin/players/ratings`
-2. In here, there is a "Update player ratings" button which will trigger the `recalculatePlayersTiersByLadderHistory` method.
-
+If `tier2_rating` is 0 or lower, matchmaking ignores tiers on that ladder. Otherwise it only matches players in the same tier, unless the tier 1 player can play both tiers.

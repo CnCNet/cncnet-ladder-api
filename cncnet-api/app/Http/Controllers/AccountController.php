@@ -171,11 +171,12 @@ class AccountController extends Controller
 
     public function createUsername(Request $request, $ladderAbbrev)
     {
-        $this->validate($request, [
-            'username' => 'required|string|regex:/^[a-zA-Z0-9_\[\]\{\}\^\`\-\\x7c]+$/|max:11', //\x7c = | aka pipe
-        ]);
-
         $ladder = \App\Models\Ladder::where('abbreviation', '=', $ladderAbbrev)->first();
+        $maxLength = $ladder?->nicknameMaxLength() ?? \App\Models\Ladder::NICKNAME_MAX_LENGTH;
+
+        $this->validate($request, [
+            'username' => 'required|string|regex:/^[a-zA-Z0-9_\[\]\{\}\^\`\-\\x7c]+$/|max:' . $maxLength, //\x7c = | aka pipe
+        ]);
 
         if ($ladder === null)
         {

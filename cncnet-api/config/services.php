@@ -60,4 +60,9 @@ return [
 			'technical_issues' => env('DISCORD_MATCH_REPORTS_TAG_TECHNICAL_ISSUES'),
 		],
 	],
+
+	// Channel webhook for ra2-2v2 upsets. The URL is a secret: never log or store it.
+	'discord_upsets' => [
+		'webhook_url' => env('DISCORD_UPSETS_WEBHOOK_URL'),
+	],
 ];

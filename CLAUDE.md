@@ -4,262 +4,113 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is the **CnCNet Ladder API**, a Laravel 11-based competitive ladder/ranking system for classic Command & Conquer games (Red Alert, Yuri's Revenge, Tiberian Sun, Dune 2000). It provides 1v1, 2v2, and clan match support with automated Quick Match (QM) matchmaking, ELO ratings, player statistics, and achievement tracking.
+The **CnCNet Ladder API**: a competitive ladder for classic Command & Conquer games (Red Alert, Yuri's Revenge, Tiberian Sun, Dune 2000 and others). It serves the web UI, the REST API used by the Quick Match (QM) client, and the matchmaking and game result processing behind 1v1, 2v2 and clan ladders.
 
-**Tech Stack**: Laravel 11, PHP 8.3, FrankenPHP (Laravel Octane), MariaDB, Redis, Bootstrap 5, Vite
+**Stack**: Laravel 11, PHP 8.3, MariaDB, Redis (queues), Bootstrap 5, Vite. Production runs on FrankenPHP (Octane); development uses `php artisan serve`. The Laravel app is in `cncnet-api/`.
 
-## Development Commands
+## Commands
 
-### Initial Setup
+All PHP, artisan and composer commands must run inside the dev container. They fail on the host.
+
 ```bash
-# Build and start development containers
+# Start the dev environment (the container runs composer install on start)
 docker compose -f docker-compose.dev.yml build
 docker compose -f docker-compose.dev.yml up -d
+docker exec dev_cncnet_ladder_app php artisan key:generate   # first time only
+docker exec dev_cncnet_ladder_app php artisan migrate        # or restore a backup
 
-# Generate Laravel app key
-docker exec dev_cncnet_ladder_app php artisan key:generate
-
-# Migrate database (or restore from backup)
-docker exec dev_cncnet_ladder_app php artisan migrate
-```
-
-### Common Development Tasks
-```bash
-# Clear cache after .env changes
+# After .env changes (also re-run "up -d": the file is passed in as env_file)
 docker exec dev_cncnet_ladder_app php artisan optimize:clear
 
-# Run queue workers (manual in dev)
-docker exec -it dev_cncnet_ladder_app php artisan queue:listen --queue=findmatch,saveladderresult
-
-# Run scheduler/cron manually
-docker exec dev_cncnet_ladder_app php artisan scheduler:run
-
-# Start Vite dev server (hot reload)
+# Vite dev server; it also compiles SCSS
 docker exec -it dev_cncnet_ladder_app npm run dev
 
-# Watch SCSS changes
-npm run watch
-
-# Open shell in container
-docker exec -it dev_cncnet_ladder_app bash
-
-# Access database
-# Host: localhost, Port: 3307, User/Pass from .env
+# Queue and scheduler do not run in dev; start them by hand
+docker exec -it dev_cncnet_ladder_app php artisan queue:listen --queue=findmatch,saveladderresult
+docker exec dev_cncnet_ladder_app php artisan schedule:run
 ```
 
-### Testing
-```bash
-# Run PHPUnit tests
-docker exec dev_cncnet_ladder_app php artisan test
-```
+`scripts/import-db-backup.sh` downloads a production backup and **replaces** the local database with it (see `scripts/DATABASE_IMPORT_README.md`).
 
-### Production Commands (CI/CD automated)
-```bash
-# Build production containers
-docker compose build
+Dev URLs: site http://localhost:3000, phpMyAdmin http://localhost:8080, Vite http://localhost:5173, MariaDB on `localhost:3307`. Production: https://ladder.cncnet.org
 
-# Clear config cache after deployment
-docker exec cncnet_ladder_app_prod php artisan config:cache
+### Pipeline commands
+Used by the /feature agents. All commands run inside the container.
+- Full tests: `docker exec dev_cncnet_ladder_app php artisan test`
+- Filtered:   `docker exec dev_cncnet_ladder_app php artisan test --filter=<Name>`
+- One file or folder: `docker exec dev_cncnet_ladder_app php artisan test tests/Unit/Services`
+- Syntax:     `docker exec dev_cncnet_ladder_app php -l <file>`
+- Lint/format/static analysis: none configured (no Pint, PHPStan or ESLint)
+- Container up? `docker ps --filter name=dev_cncnet_ladder_app`
+- PR base branch: `develop`
 
-# Run database migrations (the deploy workflow does not run them)
-docker exec cncnet_ladder_app_prod php artisan migrate --force
-```
+### Test database
+Tests use the `testing` connection: a separate MariaDB database, `cncnet_api_testing`, on the same server. Nothing in the repo creates it, so a fresh environment needs it created by hand. With `RefreshDatabase`, it is built from `database/schema/testing-schema.sql` plus the migrations that dump doesn't list.
 
-Production container names are `cncnet_ladder_<service>${ENV_SUFFIX}` (see `docker-compose.yml`); on prod `ENV_SUFFIX=_prod`, e.g. `cncnet_ladder_app_prod`, `cncnet_ladder_scheduler_prod`.
+## Branches, Releases and Deployment
 
-## Architecture & Code Structure
+- Branch `feature/*` or `bugfix/*` from `develop` and open PRs against `develop`. A release is a `develop` → `main` PR (the `release-prep` skill writes it). `scripts/sync-develop-with-main.sh` merges `main` back afterwards; it pushes to `develop`.
+- Every push to `main` deploys to production: `.github/workflows/build-and-deploy.yml` builds the app, queue and scheduler images, then pulls and recreates the containers on the server.
+- The deploy does **not** run migrations. After a release that has any:
+  ```bash
+  docker exec cncnet_ladder_app_prod php artisan migrate --force
+  ```
+- Production containers are named `cncnet_ladder_<service>${ENV_SUFFIX}`, with `ENV_SUFFIX=_prod` on prod.
+- Production env files: `.env` (compose variables), `.app.env` (Laravel), `.backup.env` (db-backup). In dev, Laravel reads `cncnet-api/.env`.
 
-### Laravel Application Structure
+## Architecture
 
-The main application lives in `cncnet-api/`. Key architectural patterns:
+### Where code lives
+- `app/Http/Services/`: most business logic (matchmaking, game results, points, players, replays).
+- `app/Services/<Feature>/`: newer self-contained features (`Account`, `LadderEvents`, `MapPolls`, `MatchReports`, `UpsetAlerts`).
+- `app/Actions/`: single-purpose operations, including the data assembly for the game and player detail pages.
+- `app/Extensions/Qm/Matchup/`: matchmaking handlers.
+- `bootstrap/app.php`: middleware aliases and the full schedule (there is no `Kernel.php`).
 
-**Controllers** (`app/Http/Controllers/`):
-- `ApiLadderController`: REST API for ladder data, game results, player stats
-- `ApiQuickMatchController`: QM matchmaking, map pools, rankings
-- `LadderController`: Web UI views
-- `AdminController`: Admin panel functionality
-- API versioning: v1 (main), v2 (new endpoints)
+### Core data model
+- A `Ladder` is one game/mode. Each month has its own `LadderHistory`; `$ladder->currentHistory()` is the current one. Games, points and caches belong to a history, not directly to a ladder.
+- A `User` is an account; a `Player` is a nickname on one ladder. Duplicate accounts are linked through `users.primary_user_id`.
+- A `Game` has many `GameReport`s (one per submitting player, plus generated ones). The one that counts has `best_report = true` and is referenced by `games.game_report_id`. Each report has a `PlayerGameReport` per player.
+- `PlayerCache`/`ClanCache` hold the per-history standings the ladder pages read. They are updated as results arrive, so changing a game's best report means calling `LadderService::undoCache()` on the old report and `updateCache()` on the new one.
+- **Points and ELO are different things.** Points are per month and computed from the ladder's `QmLadderRules` by `PointService` (for clans, via `ClanService`). ELO is in `user_ratings`; the `UserRating` model is read-only (`save()` throws), and users without a row are treated as 1200. `player_ratings` is the legacy table being phased out. The separate `elogen` container does the ELO computation on the cron in `docker/elogen/crontab`. The `update_player_ratings` command is a disabled stub, so tiers saved in `user_tiers` only change by hand in the admin panel (see `PlayerRatings.md`).
 
-**Services** (`app/Http/Services/`):
-Business logic layer:
-- `QuickMatchService`: Core matchmaking logic
-- `GameService`: Game result processing and validation
-- `LadderService`: Ladder operations and caching
-- `PlayerService`: Player management and ratings
-- `AchievementService`: Achievement tracking
+### Quick Match flow
+1. The client polls `POST /api/v1/qm/{ladder}/{player}`, handled by `Api\V2\Qm\MatchUpController` (a v1 route with a V2 controller). `ApiQuickMatchController::matchRequest` is the old, unrouted version.
+2. Middleware checks client version, pending account deletion, shadow ban, ban and verified email. Shadow-banned players get a normal "check back later" reply and never enter the queue.
+3. The controller creates or updates the `QmQueueEntry` and dispatches `FindOpponentJob`, on each poll until a match is found.
+4. The job picks a handler: `ClanMatchupHandler` if the ladder allows clans, `TeamMatchupHandler` if `player_count > 2`, otherwise `PlayerMatchupHandler`.
+5. 1v1 filters opponents by tier, then by points difference, which widens with time in queue; 2v2 also applies the ladder's restricted ELO range to restricted players. `QmMapPickerService` then picks a map from the players' common maps. Observers never start a match; they are added to one that forms.
+6. A `QmMatch` is created, and the next poll returns the spawn settings built by `QuickMatchSpawnService`.
 
-**Queue System**:
-Two separate queues processed by dedicated workers:
-- `findmatch`: Handles opponent finding (`FindOpponentJob`)
-- `saveladderresult`: Processes game results (`SaveLadderResultJob`)
+### Game result flow
+1. The client uploads a stats dump to `POST /api/v1/result/ladder/{ladderId}/game/{gameId}/player/{playerId}/pings/{sent}/{received}`, which queues `SaveLadderResultJob`.
+2. The job calls `ApiLadderController::saveLadderResult()`, so the core of result processing is in that controller, not in a service.
+3. The dump is parsed and saved by `GameService` (`DuneGameService` saves for `d2k`), then points are awarded by ladder type: `awardPlayerPoints`, `awardTeamPoints` or `awardClanPoints`.
+4. `handleGameDispute()` decides which report is best:
+   - Both reports disconnected, or both out of sync: a draw ("wash") report is created, and ping loss decides whether it, the new report or the existing one counts.
+   - Otherwise a finished report beats an unfinished one, then a report more than 5 seconds longer wins unless it is out of sync.
+   - In 2v2, `normalizeTeamWonFlags()` makes teammates' won flags agree.
+5. Achievements are updated only for the ladder IDs hardcoded in `saveLadderResult()` (YR and Blitz).
 
-Queue jobs live in `app/Jobs/Qm/`
+### Queues
+Production only runs workers for `findmatch` and `saveladderresult`. Nothing listens on `default`, so **every new job must call `$this->onQueue(...)`** with one of those; use `saveladderresult` for anything that isn't matchmaking.
 
-**Extensions** (`app/Extensions/`):
-Matchup handlers for different game modes:
-- `PlayerMatchupHandler`: 1v1 matchmaking
-- `TeamMatchupHandler`: 2v2+ matchmaking
-- `ClanMatchupHandler`: Clan match logic
+### Other subsystems
+- **Ladder events** (`app/Services/LadderEvents/`): community event dashboards. Award rules are in `config/ladder_events.php`; groups, manual winners and frozen results are in the database. `events:compute` stores the payload that the pages and API serve.
+- **Replays** (`ReplayService`, `app/Http/Services/Replay/`, `config/replays.php`): uploaded to a private disk with a total size budget (oldest are evicted). Only YR replays can be parsed for stats, seals and chat, which also feeds the chat filter flags.
+- **Map polls** (`app/Services/MapPolls/`): figures of closed polls are saved before the monthly QM prune deletes their source data.
+- **Match reports** (`app/Services/MatchReports/`): saved to the database first, then sent to a Discord forum webhook by the scheduled `match-reports:deliver`.
+- **Upset alerts** (`app/Services/UpsetAlerts/`): the scheduled `upset-alerts:deliver` posts `ra2-2v2` games whose winners each got 90+ points to a Discord webhook, and deletes the message if the result is overturned within 24 hours. It only reads results.
+- **Account deletion** (`app/Services/Account/`, `AnonymizeUserAction`): accounts are anonymized after a grace period, not deleted. New features that store personal data need to be covered by `AnonymizeUserAction`.
 
-### Database Schema (70+ Models)
+### Permissions and caching
+- Admin routes use the `restrict:<permission>` middleware (`canEditAnyLadders`, `adminRequired`, `isNewsAdmin`, `canAdminLadder`, `canModLadder`, `canTestLadder`). The ladder-specific ones need a `ladderId` or `ladderAbbreviation` route parameter. Users in the `God` group bypass all of them.
+- Public cache middleware only sets `Cache-Control`: `cache.ultra.public` 15 s, `cache.short.public` 60 s, `cache.public` 5 min, `cache.long.public` 30 min.
 
-**Core Models**:
-- `Ladder`: Game type definitions (RA2, YR, TS, etc.)
-- `LadderHistory`: Monthly ladder snapshots
-- `Player`: Player accounts (per-ladder)
-- `User`: Global user accounts
-- `Game`: Individual game records
-- `GameReport`: Player-submitted game results (can have multiple per game)
-- `PlayerGameReport`: Individual player performance in a game
-- `QmMatch`: Quick Match game records
-- `QmMatchPlayer`: Player participation in QM match
-- `QmQueueEntry`: Active matchmaking queue entries
-- `PlayerRating`/`UserRating`: ELO rating storage
-- `Clan`: Clan/team entities with ratings
-- `Ban`: Player ban records
+## Code Patterns
 
-**Important Relationships**:
-- `Game` has many `GameReport`s (one is marked `best_report`)
-- `GameReport` has many `PlayerGameReport`s
-- `Player` belongs to `Ladder` and `User`
-- `QmMatch` has many `QmMatchPlayer`s
-
-### Quick Match Flow
-
-1. Client requests match via `POST /api/v1/qm/{ladder}/{player}` → `MatchUpController`
-2. Request validated through middleware: ClientUpToDate, ShadowBan, Ban, VerifiedEmail
-3. `QmQueueEntry` created for player
-4. `FindOpponentJob` dispatched to queue
-5. Job selects appropriate handler (Player/Team/Clan MatchupHandler)
-6. Matching algorithm considers:
-   - ELO ratings and tier placement
-   - Map preferences/vetoes
-   - Faction policies (allowed pairings)
-   - Connection quality/ping
-7. `QmMatch` created with spawn parameters sent to clients
-8. Game results submitted via `POST /api/v1/result/ladder/{ladderId}/game/{gameId}/player/{playerId}/pings/{sent}/{received}`
-9. `SaveLadderResultJob` processes stats dump file
-10. Points calculated (`awardPlayerPoints`, `awardTeamPoints`, or `awardClanPoints` methods)
-11. Player cache updated via `PlayerCache` model
-
-### Middleware & Caching
-
-**Custom Cache Middleware** (all public):
-- `CacheUltraShortPublic`: 10 seconds (IRC endpoints)
-- `CacheShortPublic`: 30 seconds
-- `CachePublicMiddleware`: 1 minute (player stats, short-lived data)
-- `CacheLongPublicMiddleware`: 60 minutes (ladder listings, static data)
-
-**Restriction Middleware**:
-- `Restrict`: Permission checking for admin actions
-- `BanMiddleware`: Checks active bans before QM
-- `VerifiedEmailMiddleware`: Requires verified email
-- `ClientUpToDateMiddleware`: Client version validation
-
-### Docker Architecture
-
-**Development** (`docker-compose.dev.yml`):
-- Single `app` container with volume mounts for hot reload
-- MySQL exposed on port 3307
-- PHPMyAdmin on port 8080
-- Vite dev server on port 5173
-- Queue/scheduler NOT running (manual start required)
-
-**Production** (`docker-compose.yml`):
-- `app`: FrankenPHP web server (port 3000→8000)
-- `queue-findmatch`: Dedicated queue worker
-- `queue-saveladderresult`: Dedicated queue worker
-- `scheduler`: Laravel scheduler (cron tasks)
-- `mysql`: MariaDB database
-- `redis`: Cache and queue backend
-- `db-backup`: Automated backups using tiredofit/db-backup
-- `elogen`: ELO computation cron container
-
-**Multi-stage Build**: Dockerfiles in `docker/frankenphp/` and `docker/workers/`
-
-### Configuration Files
-
-**Environment Files**:
-- `.env`: Docker-specific (HOST_USER, HOST_UID, APP_TAG, ports)
-- `.app.env`: Laravel application config (production)
-- `.backup.env`: Backup container settings
-- `cncnet-api/.env`: Development Laravel config
-
-**Key Laravel Configs**:
-- `config/types.php`: Game type definitions (28KB of metadata)
-- `config/cameos.php`: Unit cameo mappings
-- `config/jwt.php`: JWT authentication
-- `config/octane.php`: FrankenPHP/Octane settings
-
-### Scheduled Tasks
-
-Defined in `bootstrap/app.php` (Laravel 11 structure):
-- **Daily**: Log pruning, stats cleanup
-- **Hourly**: Player cache updates (`UpdatePlayerCache` command)
-- **Monthly**: QM data pruning, player rating updates
-- **Every Minute**: Clear inactive queue entries
-
-### Routes Structure
-
-**Web Routes** (`routes/web.php`): 400+ lines
-- Ladder views, player profiles, admin panel
-- Grouped by authentication and permissions
-
-**API Routes** (`routes/api.php`):
-- `v1`: Main API (auth, ladder, QM, results)
-- `v2`: New endpoints (bans, events, user accounts)
-- Middleware groups for caching and authentication
-
-### Game Result Processing
-
-When game results are submitted:
-
-1. Stats dump file uploaded and moved to `config('filesystems.dmp')` directory
-2. `SaveLadderResultJob` queued
-3. Job calls `GameService::processStatsDmp()` to parse binary stats
-4. `GameReport` created or updated
-5. Dispute handling: Multiple reports compared, best report selected based on:
-   - Finished status (prefer finished over disconnected)
-   - Duration (prefer longer games)
-   - Ping difference (prefer better connection)
-6. If both reports show disconnect/OOS: auto-wash game (create draw report)
-7. Points awarded via `awardPlayerPoints()`, `awardTeamPoints()`, or `awardClanPoints()`
-8. Achievement progress tracked (`updateAchievements()`)
-9. Player cache updated via `LadderService::updateCache()`
-
-### Achievement System
-
-Two types:
-- **CAREER**: Cumulative tracking (e.g., build 1000 tanks)
-- **IMMEDIATE**: Single-game threshold (e.g., build 50 tanks in one game)
-
-Tracked via `Achievement`, `AchievementProgress`, and `GameObjectCounts` models.
-
-### Anti-Cheat & Moderation
-
-- IP address tracking via `IpAddress` and `IpAddressHistory`
-- Admin actions logged via Spatie ActivityLog
-- Game "washing" (marking as draw) for:
-  - Mutual disconnects
-  - Mutual out-of-sync
-  - Suspected abuse
-- Shadow bans (queue but never match)
-- Admin panel for manual intervention
-
-### Important Code Patterns
-
-**Finding Ladder by Abbreviation**:
-```php
-$ladder = Ladder::where('abbreviation', '=', $game)->first();
-```
-
-**Getting Current Ladder History** (monthly snapshot):
-```php
-$history = $ladder->currentHistory();
-```
-
-**Querying Player Games with Joins**:
-Always join through `game_reports` and `games` tables, filtering on `valid` and `best_report`:
+### Querying a player's games
+Join through `game_reports` and `games`, filter on `valid` and `best_report`, and prefix columns with their table (otherwise: "Column 'X' is ambiguous"):
 ```php
 PlayerGameReport::where('player_game_reports.player_id', '=', $playerId)
     ->join('game_reports', 'game_reports.id', '=', 'player_game_reports.game_report_id')
@@ -268,154 +119,7 @@ PlayerGameReport::where('player_game_reports.player_id', '=', $playerId)
     ->where('game_reports.best_report', '=', true)
 ```
 
-**Table Prefixing**: Always prefix ambiguous columns (e.g., `player_game_reports.player_id` not `player_id`) when joining multiple tables.
+### Getting a game's map
+`Game::map()` matches on `hash`, not a foreign key. Several maps can share a hash, so it may return the wrong one, and eager loading `map.mapHeaders.waypoints` through it can leave the relation loaded but null.
 
-## CI/CD Pipeline
-
-**GitHub Actions** (`.github/workflows/build-and-deploy.yml`):
-
-1. **Build Job**: Builds 3 images in parallel (app, queue, scheduler)
-   - Tagged with: `latest`, branch name, short SHA
-   - Pushed to GitHub Container Registry (ghcr.io)
-
-2. **Deploy Job** (main branch only):
-   - Uploads `docker-compose.yml` via SCP
-   - SSH to server
-   - Updates `.env` with new image tag
-   - Pulls images and restarts containers
-   - Runs `php artisan config:cache`
-
-**Deployment is automatic** on merge to main branch.
-
-## Development Notes
-
-### Laravel 11 Changes
-- No `app/Http/Kernel.php` - middleware in `bootstrap/app.php`
-- Scheduling in `bootstrap/app.php` instead of `app/Console/Kernel.php`
-- Slimmer directory structure
-
-### FrankenPHP (Octane)
-- High-performance PHP application server
-- Uses Caddy web server under the hood
-- Configured via `OCTANE_SERVER=frankenphp` in `.env`
-- Startup script: `docker/frankenphp/octane.sh`
-
-### Queue Workers
-- Run in separate containers for horizontal scaling
-- Each queue has dedicated worker (findmatch, saveladderresult)
-- Worker script: `docker/workers/queue.sh`
-
-### Database Access
-- **Dev**: localhost:3307 (exposed)
-- **Dev UI**: PHPMyAdmin at localhost:8080
-- Migrations in `database/migrations/` (42 files)
-- Schema dumps in `database/schema/`
-
-### Assets
-- Vite build system (`vite.config.ts`)
-- SCSS in `resources/stylesheets/`
-- TypeScript in `resources/typescript/`
-- Build output to `public/build/`
-- Dev server: port 5173 (hot reload)
-
-### Elogen Container
-Separate cron-based ELO computation system:
-- Configured via `docker/elogen/crontab`
-- Reads/writes to `storage/app/rating/`
-- Independent calculation for validation
-
-## Access URLs
-
-- **Development Web UI**: http://localhost:3000
-- **Development PHPMyAdmin**: http://localhost:8080
-- **Development Vite**: http://localhost:5173
-- **Production**: https://ladder.cncnet.org
-
-## Known Issues & Workarounds
-
-### Hash-based Map Relationship Limitations
-
-The `Game->map()` relationship uses hash matching instead of foreign keys:
-```php
-// Game.php line 51
-return $this->belongsTo(Map::class, 'hash', 'hash');
-```
-
-**Problems:**
-- Nested eager loading fails: `'map.mapHeaders.waypoints'` marks relation as loaded but returns null
-- Multiple maps can have same hash → relationship returns arbitrary match
-- No guarantee correct map selected when duplicates exist
-
-**Solution:**
-- Prefer `game->qmMap->map` (proper FK chain) when available (games since June 2026)
-- Fallback to hash-based with manual mapHeaders check for older games
-- See `GetGameDetailAction.php` lines 278-290 for reference pattern
-
-### Map Selection Pattern
-
-Always use this pattern when displaying map data with mapHeaders:
-
-```php
-// Select map: prefer qmMap (FK chain), fallback to hash-based
-$map = $game->qmMap?->map ?? $game->map;
-
-// Handle duplicate hash collision - find map with mapHeaders if current doesn't have it
-if ($map && !$map->mapHeaders) {
-    $alternateMap = \App\Models\Map::where('hash', $map->hash)
-        ->whereHas('mapHeaders')
-        ->with('mapHeaders.waypoints')
-        ->first();
-
-    if ($alternateMap) {
-        $map = $alternateMap;
-    }
-}
-```
-
-**Don't** compute map selection in views - do it in controller/action layer for single source of truth.
-
-### Running Laravel Commands in Development
-
-**IMPORTANT**: All Laravel/Artisan commands must run inside Docker container:
-
-```bash
-# ✓ CORRECT - via docker exec
-docker exec dev_cncnet_ladder_app php artisan tinker
-docker exec dev_cncnet_ladder_app php artisan migrate
-
-# ✗ WRONG - will fail (no PHP/DB access outside container)
-php artisan tinker
-cd cncnet-api && php artisan tinker
-```
-
-This applies to: artisan, composer, tinker, migrations, queue commands, etc.
-
-## Pipeline commands
-Used by the /feature agents. All commands run inside the container.
-- Full tests: `docker exec dev_cncnet_ladder_app php artisan test`
-- Filtered:   `docker exec dev_cncnet_ladder_app php artisan test --filter=<Name>`
-- Syntax:     `docker exec dev_cncnet_ladder_app php -l <file>`
-- Lint/format/static analysis: none configured (no Pint, PHPStan or ESLint)
-- Container up? `docker ps --filter name=dev_cncnet_ladder_app`
-- PR base branch: `develop`
-
-## Troubleshooting
-
-**"No supported encrypter found"**:
-- Generate key: `docker exec dev_cncnet_ladder_app php artisan key:generate`
-- Update .env then rebuild: `docker compose -f docker-compose.dev.yml up -d`
-
-**"Base table or view not found"**:
-- Restore from backup OR run migrations: `docker exec dev_cncnet_ladder_app php artisan migrate`
-
-**Queue jobs not processing**:
-- In dev, queue workers don't auto-start
-- Manual start: `docker exec -it dev_cncnet_ladder_app php artisan queue:listen --queue=findmatch,saveladderresult`
-
-**"Column 'X' is ambiguous" SQL errors**:
-- Always prefix columns with table name when joining (e.g., `player_game_reports.player_id`)
-
-**WSL2 Docker integration issues**:
-- Check Docker Desktop → Settings → Resources → WSL Integration
-- Ensure Ubuntu distro is enabled
-- Restart Docker Desktop or run `wsl --shutdown` and restart
+Prefer `$game->qmMap?->map ?? $game->map` (`games.qm_map_id` is only set on newer or backfilled games). If the result has no `mapHeaders`, look for another map with the same hash that does. `GetGameDetailAction::resolveMapWithHeaders()` is the reference implementation. Do this in the controller or action, not in views.
