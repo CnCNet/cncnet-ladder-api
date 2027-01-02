@@ -486,7 +486,9 @@
 
                         <div class="mb-5">
                             <label for="username" class="form-label"><strong>Username</strong></label>
-                            <input type="username" name="username" class="form-control border" id="username" placeholder="username">
+                            <input type="username" name="username" class="form-control border" id="username" placeholder="username"
+                                maxlength="{{ $ladder->nicknameMaxLength() }}" aria-describedby="username-hint">
+                            <div id="username-hint" class="form-text">Up to {{ $ladder->nicknameMaxLength() }} characters</div>
                         </div>
 
                         <button type="submit" class="btn btn-primary">Create</button>
