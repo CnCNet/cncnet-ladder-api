@@ -72,6 +72,9 @@ DISCORD_MATCH_REPORTS_TAG_BUG_ABUSE=
 DISCORD_MATCH_REPORTS_TAG_CHAT_ABUSE=
 DISCORD_MATCH_REPORTS_TAG_OTHERS=
 DISCORD_MATCH_REPORTS_TAG_TECHNICAL_ISSUES=
+
+# Discord webhook for ra2-2v2 upsets (optional, empty is off; the URL is a secret)
+DISCORD_UPSETS_WEBHOOK_URL=
 ```
 
 **``.backup.env``** example

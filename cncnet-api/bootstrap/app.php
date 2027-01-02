@@ -97,6 +97,12 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping(10)
             ->onOneServer();
 
+        // ra2-2v2 upsets for their Discord channel, and removal of overturned ones
+        $schedule->command('upset-alerts:deliver')
+            ->everyMinute()
+            ->withoutOverlapping(10)
+            ->onOneServer();
+
         // Figures of closed map polls, saved before the monthly QM prune removes their data
         $schedule->command('map-polls:save-stats')
             ->everyTenMinutes()

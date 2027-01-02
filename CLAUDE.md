@@ -62,7 +62,7 @@ Tests use the `testing` connection: a separate MariaDB database, `cncnet_api_tes
 
 ### Where code lives
 - `app/Http/Services/`: most business logic (matchmaking, game results, points, players, replays).
-- `app/Services/<Feature>/`: newer self-contained features (`Account`, `LadderEvents`, `MapPolls`, `MatchReports`).
+- `app/Services/<Feature>/`: newer self-contained features (`Account`, `LadderEvents`, `MapPolls`, `MatchReports`, `UpsetAlerts`).
 - `app/Actions/`: single-purpose operations, including the data assembly for the game and player detail pages.
 - `app/Extensions/Qm/Matchup/`: matchmaking handlers.
 - `bootstrap/app.php`: middleware aliases and the full schedule (there is no `Kernel.php`).
@@ -100,6 +100,7 @@ Production only runs workers for `findmatch` and `saveladderresult`. Nothing lis
 - **Replays** (`ReplayService`, `app/Http/Services/Replay/`, `config/replays.php`): uploaded to a private disk with a total size budget (oldest are evicted). Only YR replays can be parsed for stats, seals and chat, which also feeds the chat filter flags.
 - **Map polls** (`app/Services/MapPolls/`): figures of closed polls are saved before the monthly QM prune deletes their source data.
 - **Match reports** (`app/Services/MatchReports/`): saved to the database first, then sent to a Discord forum webhook by the scheduled `match-reports:deliver`.
+- **Upset alerts** (`app/Services/UpsetAlerts/`): the scheduled `upset-alerts:deliver` posts `ra2-2v2` games whose winners each got 90+ points to a Discord webhook, and deletes the message if the result is overturned within 24 hours. It only reads results.
 - **Account deletion** (`app/Services/Account/`, `AnonymizeUserAction`): accounts are anonymized after a grace period, not deleted. New features that store personal data need to be covered by `AnonymizeUserAction`.
 
 ### Permissions and caching
