@@ -89,8 +89,14 @@ class ApiPlayerController extends Controller
     {
         try
         {
+            // Looked up before validation because the name limit depends on the ladder
+            $ladder = is_string($request->ladderAbbrev)
+                ? \App\Models\Ladder::where("abbreviation", '=', $request->ladderAbbrev)->first()
+                : null;
+            $maxLength = $ladder?->nicknameMaxLength() ?? \App\Models\Ladder::NICKNAME_MAX_LENGTH;
+
             $this->validate($request, [
-                'username' => 'required|string|min:3|regex:/^[a-zA-Z0-9_\[\]\{\}\^\`\-\\x7c]+$/|max:11', //\x7c = | aka pipe,
+                'username' => 'required|string|min:3|regex:/^[a-zA-Z0-9_\[\]\{\}\^\`\-\\x7c]+$/|max:' . $maxLength, //\x7c = | aka pipe,
                 'ladderAbbrev' => 'required|string'
             ]);
 
@@ -102,7 +108,6 @@ class ApiPlayerController extends Controller
             }
 
             # Check ladder exists
-            $ladder = \App\Models\Ladder::where("abbreviation", '=', $request->ladderAbbrev)->first();
             $ladderHistory = $ladder?->currentHistory();
             if ($ladder === null || $ladderHistory === null)
             {
