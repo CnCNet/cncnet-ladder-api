@@ -39,7 +39,7 @@ class PostUpsetAlertsTest extends TestCase
 
         Http::assertSentCount(1);
         Http::assertSent(fn ($request) => $request->url() === self::WEBHOOK_URL . '?wait=true'
-            && $request['embeds'][0]['title'] === '2v2 upset');
+            && $request['embeds'][0]['title'] === '🚨 UPSET Alert!');
 
         $alert = $this->alertFor($game);
         $this->assertSame('101', $alert->discord_message_id);
