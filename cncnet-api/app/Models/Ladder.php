@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Helpers\GameHelper;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +15,9 @@ class Ladder extends Model
     const ONE_VS_ONE = '1vs1';
     const TWO_VS_TWO = '2vs2';
     const CLAN_MATCH = 'clan_match';
+
+    public const NICKNAME_MAX_LENGTH = 11;
+    public const NICKNAME_MAX_LENGTH_GAMEMD = 19;
 
     const LADDER_TYPES = [
         Ladder::ONE_VS_ONE, Ladder::TWO_VS_TWO, Ladder::CLAN_MATCH
@@ -37,6 +41,14 @@ class Ladder extends Model
     protected $hidden = [
         'match_reports_enabled',
     ];
+
+    /** RA2, YR and Blitz ladders all have game 'yr' and run on gamemd, which fits longer names. */
+    public function nicknameMaxLength(): int
+    {
+        return $this->game === GameHelper::$GAME_YR
+            ? self::NICKNAME_MAX_LENGTH_GAMEMD
+            : self::NICKNAME_MAX_LENGTH;
+    }
 
     /** Both checks are needed: some clan ladders have only the type set. */
     public function isClanLadder(): bool

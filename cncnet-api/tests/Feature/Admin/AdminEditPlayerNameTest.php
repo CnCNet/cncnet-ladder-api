@@ -232,6 +232,63 @@ class AdminEditPlayerNameTest extends TestCase
         $this->assertSame(0, PlayerCache::where('player_id', $elim->id)->count());
     }
 
+    public function test_gamemd_ladder_accepts_a_19_character_name(): void
+    {
+        $elim = $this->newPlayer('Elim');
+        $cache = $this->makeCache($elim, $this->history, 'Elim');
+        $name = str_repeat('a', 19);
+
+        $this->rename($elim, $name)->assertSessionHas('success', "Player name has been updated to {$name}");
+
+        $this->assertSame($name, $elim->fresh()->username);
+        $this->assertSame($name, $cache->fresh()->player_name);
+    }
+
+    public function test_gamemd_ladder_rejects_a_20_character_name_and_changes_nothing(): void
+    {
+        $elim = $this->newPlayer('Elim');
+        $cache = $this->makeCache($elim, $this->history, 'Elim');
+
+        $this->rename($elim, str_repeat('a', 20))
+            ->assertSessionHasErrors(['player_name' => 'The player name may not be greater than 19 characters.']);
+
+        $this->assertSame('Elim', $elim->fresh()->username);
+        $this->assertSame('Elim', $cache->fresh()->player_name);
+        $this->assertSame(0, DB::table('activity_log')->where('event', 'player_renamed')->count());
+    }
+
+    public function test_19_character_name_with_surrounding_spaces_is_accepted(): void
+    {
+        $elim = $this->newPlayer('Elim');
+        $name = str_repeat('a', 19);
+
+        $this->rename($elim, "  {$name}  ");
+
+        $this->assertSame($name, $elim->fresh()->username);
+    }
+
+    public function test_non_gamemd_ladder_accepts_an_11_character_name(): void
+    {
+        $this->ladder->update(['game' => 'ts']);
+        $elim = $this->newPlayer('Elim');
+        $name = str_repeat('a', 11);
+
+        $this->rename($elim, $name);
+
+        $this->assertSame($name, $elim->fresh()->username);
+    }
+
+    public function test_non_gamemd_ladder_rejects_a_12_character_name(): void
+    {
+        $this->ladder->update(['game' => 'ts']);
+        $elim = $this->newPlayer('Elim');
+
+        $this->rename($elim, str_repeat('a', 12))
+            ->assertSessionHasErrors(['player_name' => 'The player name may not be greater than 11 characters.']);
+
+        $this->assertSame('Elim', $elim->fresh()->username);
+    }
+
     public function test_non_moderator_cannot_rename(): void
     {
         $elim = $this->newPlayer('Elim');
