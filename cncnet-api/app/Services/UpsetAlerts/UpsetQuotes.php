@@ -28,11 +28,48 @@ class UpsetQuotes
                 'It is day of judgement',
                 'Soviet power supreme',
                 'The end is at hand',
+                'The instrument of doom',
+                'I cast a deadly shadow',
+                'It will soon be a wasteland',
+                'These will be your last moments',
+                'Bringing down the hammer',
             ],
             'Kirov Airship' => [
                 'Kirov reporting.',
                 'Bombing bays ready.',
                 'Target acquired',
+                'Closing on target.',
+                'Bombardiers to your stations.',
+            ],
+            'Tesla Trooper' => [
+                '2,000 volts coming up.',
+                "He's fried.",
+                'Let the juice flow.',
+                'Commencing shock therapy.',
+                'Rubber shoes in motion.',
+            ],
+            'Flak Trooper' => [
+                'This will be messy.',
+                'Clouds of death.',
+                'A little flak?',
+                'At least I have a job.',
+            ],
+            'Crazy Ivan' => [
+                'Happy Birthday!',
+                'Here, hold this.',
+                'I lost a bomb. Do you have it?',
+                "Don't play with matches.",
+                "It's too quiet here.",
+            ],
+            'Yuri' => [
+                'His mind is weak.',
+                'There is no resistance.',
+                'Predictable.',
+                'I know your thoughts.',
+                'The mind is quicker than the eye.',
+            ],
+            'Rhino Tank' => [
+                'We will bury them.',
             ],
         ],
         'Allied' => [
@@ -46,6 +83,38 @@ class UpsetQuotes
                 "Now you see me, soon you won't.",
                 'Time for an ambush!',
                 'One more for the landfill!',
+                'Mean, green, and unseen!',
+                'Nobody here but us trees!',
+                "Aren't the trees lovely?",
+            ],
+            'Tanya' => [
+                'Shake it, baby!',
+                'Cha-ching!',
+                "Where's the party?",
+                "How 'bout some action.",
+                'Locked and loaded.',
+            ],
+            'Rocketeer' => [
+                "He's got no place to hide.",
+                "They won't see us coming.",
+                "I'll take the high road.",
+                'Check out the view.',
+            ],
+            'Chrono Legionnaire' => [
+                "They're history.",
+                'Never existed.',
+                'Without a trace.',
+                'Already there.',
+            ],
+            'Grizzly Tank' => [
+                'Outstanding!',
+                'High speed, low drag.',
+                'Commencing assault!',
+            ],
+            'Harrier' => [
+                'Like the wind.',
+                'Watch my six.',
+                'Ready to strike!',
             ],
         ],
     ];
@@ -63,6 +132,54 @@ class UpsetQuotes
                 'There goes the neighborhood!',
                 'Make it glow!',
                 "Let's make an oasis of death!",
+            ],
+        ],
+        'Russia' => [
+            'Tesla Tank' => [
+                'Prepare for rolling blackout',
+                'No charge for extra power',
+                'Free hook-ups',
+                'I have the power',
+                'Maximum power!',
+            ],
+        ],
+        'Cuba' => [
+            'Terrorist' => [
+                'Adios, amigos!',
+                "Here's a hot papaya!",
+                'For the republic!',
+                'Vamos, muchachos!',
+            ],
+        ],
+        'Libya' => [
+            'Demolition Truck' => [
+                'One way trip.',
+                'It will be a smoking crater.',
+                "Let's make a delivery!",
+                "Why don't you drive?",
+                'Watch out for the bumps.',
+            ],
+        ],
+        'Great Britain' => [
+            'Sniper' => [
+                "He's in my scope.",
+                'I love to camp.',
+                'Just get me close enough.',
+            ],
+        ],
+        'Germany' => [
+            'Tank Destroyer' => [
+                'You call THAT armor?',
+                'Nothing left but junk',
+                'Demolition derby time',
+                "Let's see who's tougher",
+                "No armor's too tough",
+            ],
+        ],
+        'Korea' => [
+            'Black Eagle' => [
+                'Easy target!',
+                "Korea's finest.",
             ],
         ],
     ];
