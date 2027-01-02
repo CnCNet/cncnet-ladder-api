@@ -10,7 +10,7 @@ use Illuminate\Console\Command;
 
 class BuildReplayStats extends Command
 {
-    protected $signature = 'replays:build-stats {--game= : Only this game} {--force : Rebuild stats, seals and chat that are already current}';
+    protected $signature = 'replays:build-stats {--game= : Only this game} {--from= : Only this game and later ones} {--force : Rebuild stats, seals and chat that are already current}';
 
     protected $description = 'Read canonical seals and chat out of stored replays, and statistics from each game\'s best replay';
 
@@ -23,6 +23,10 @@ class BuildReplayStats extends Command
         if ($this->option('game'))
         {
             $all->where('game_id', (int) $this->option('game'));
+        }
+        if ($this->option('from'))
+        {
+            $all->where('game_id', '>=', (int) $this->option('from'));
         }
 
         // Only replays of game types the site can read: seals, chat and statistics have no meaning for the rest.
