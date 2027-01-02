@@ -13,7 +13,9 @@
 
                     <div class="form-group">
                         <label for="player_name"> Player Name </label>
-                        <input type="text" id="player_name" name="player_name" value="" class="form-control border" />
+                        <input type="text" id="player_name" name="player_name" value="" class="form-control border"
+                            maxlength="{{ $player->ladder->nicknameMaxLength() }}" aria-describedby="player-name-hint" />
+                        <div id="player-name-hint" class="form-text">Up to {{ $player->ladder->nicknameMaxLength() }} characters</div>
                         <button type="submit" class="btn btn-primary mt-2">Edit Name</button>
                     </div>
                 </form>
