@@ -3,6 +3,7 @@
 namespace Tests\Feature\UpsetAlerts;
 
 use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\RequestException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
@@ -14,10 +15,14 @@ trait FakesDiscord
 
     private int $messageId = 100;
 
+    /** Every request's method, including ones Laravel leaves out of its record. */
+    private array $attempted = [];
+
     private function fakeDiscord(): void
     {
         Http::fake(function (Request $request)
         {
+            $this->attempted[] = $request->method();
             $next = array_shift($this->responses);
             if ($next instanceof \Closure)
             {
@@ -53,6 +58,21 @@ trait FakesDiscord
             $request->toPsrRequest(),
             null,
             ['request_size' => $requestSize]
+        );
+    }
+
+    /**
+     * A connection that broke off, which Guzzle reports as a RequestException rather than a
+     * ConnectException. Without a request_size there are no curl figures at all.
+     */
+    private function connectionReset(?int $requestSize): \Closure
+    {
+        return fn (Request $request) => throw new RequestException(
+            'cURL error 56 for ' . self::WEBHOOK_URL,
+            $request->toPsrRequest(),
+            null,
+            null,
+            $requestSize === null ? [] : ['request_size' => $requestSize]
         );
     }
 }

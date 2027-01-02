@@ -187,6 +187,27 @@ class DeleteUpsetAlertsTest extends TestCase
         $this->assertSame(['POST', 'POST', 'DELETE', 'DELETE', 'DELETE'], $this->methods());
     }
 
+    public function test_a_reset_while_deleting_stops_the_run_and_is_retried(): void
+    {
+        $first = $this->postedGame();
+        $second = $this->postedGame();
+        $this->overturn($first);
+        $this->overturn($second);
+        $this->responses = [$this->connectionReset(250)];
+        $this->travel(1)->minutes();
+
+        $this->deliver();
+
+        $this->assertSame(['POST', 'POST', 'DELETE'], $this->attempted);
+        $this->assertSame(1, $this->alertFor($first)->attempts);
+
+        $this->travel(1)->minutes();
+        $this->deliver();
+
+        $this->assertNotNull($this->alertFor($first)->message_deleted_at);
+        $this->assertNotNull($this->alertFor($second)->message_deleted_at);
+    }
+
     public function test_a_post_without_a_message_id_cannot_be_deleted(): void
     {
         $this->responses = [Http::response('', 204)];

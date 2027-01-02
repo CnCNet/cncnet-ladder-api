@@ -78,6 +78,86 @@ class PostUpsetAlertsTest extends TestCase
         $this->assertNull($alert->posted_at);
     }
 
+    public static function resetsAfterSending(): array
+    {
+        return [
+            'part of the request went out' => [250],
+            'no curl figures' => [null],
+        ];
+    }
+
+    #[DataProvider('resetsAfterSending')]
+    public function test_a_reset_after_sending_stops_the_run_and_is_never_sent_again(?int $requestSize): void
+    {
+        $first = $this->makeUpsetGame();
+        $second = $this->makeUpsetGame();
+        $this->responses = [$this->connectionReset($requestSize)];
+
+        $this->deliver();
+
+        $this->assertSame(['POST'], $this->attempted);
+        $this->assertNotNull($this->alertFor($first)->failed_at);
+        $this->assertNull($this->alertFor($second)->failed_at);
+        $this->assertNull($this->alertFor($second)->posted_at);
+
+        $this->travel(2)->hours();
+        $this->deliver();
+
+        $this->assertSame(['POST', 'POST'], $this->attempted);
+        $this->assertNull($this->alertFor($first)->posted_at);
+        $this->assertNotNull($this->alertFor($second)->posted_at);
+    }
+
+    public function test_a_reset_before_anything_was_sent_is_retried(): void
+    {
+        $first = $this->makeUpsetGame();
+        $second = $this->makeUpsetGame();
+        $this->responses = [$this->connectionReset(0)];
+
+        $this->deliver();
+
+        $this->assertSame(['POST'], $this->attempted);
+        $this->assertNull($this->alertFor($first)->failed_at);
+        $this->assertSame(1, $this->alertFor($first)->attempts);
+
+        $this->travel(1)->minutes();
+        $this->deliver();
+
+        $this->assertNotNull($this->alertFor($first)->posted_at);
+        $this->assertNotNull($this->alertFor($second)->posted_at);
+    }
+
+    public static function unusableWebhookUrls(): array
+    {
+        return [
+            'no scheme' => ['discord.com/api/webhooks/1/token'],
+            'no host' => ['https:///api/webhooks/1/token'],
+            'not a web address' => ['ftp://discord.com/api/webhooks/1/token'],
+        ];
+    }
+
+    #[DataProvider('unusableWebhookUrls')]
+    public function test_upsets_wait_while_the_webhook_url_is_unusable(string $url): void
+    {
+        config(['services.discord_upsets.webhook_url' => $url]);
+        $first = $this->makeUpsetGame();
+        $second = $this->makeUpsetGame();
+
+        $this->deliver();
+        $this->travel(2)->hours();
+        $this->deliver();
+
+        Http::assertNothingSent();
+        $this->assertNull($this->alertFor($first)->failed_at);
+        $this->assertNull($this->alertFor($second)->failed_at);
+
+        $this->configureWebhook();
+        $this->deliver();
+
+        $this->assertNotNull($this->alertFor($first)->posted_at);
+        $this->assertNotNull($this->alertFor($second)->posted_at);
+    }
+
     public static function temporaryFailures(): array
     {
         return [

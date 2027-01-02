@@ -4,6 +4,8 @@ namespace App\Services\UpsetAlerts;
 
 use App\Models\UpsetAlert;
 use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\TransferException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -57,7 +59,12 @@ class UpsetAlertDelivery
             // Recorded before sending, so an outage cannot make an upset miss its window.
             $this->record();
 
-            if ((int) Cache::get(self::PAUSE_KEY) <= now()->timestamp)
+            if (!$this->isWebAddress($url))
+            {
+                // Sending would only fail one waiting upset after another.
+                Log::warning('Upset alert webhook URL is not a web address');
+            }
+            else if ((int) Cache::get(self::PAUSE_KEY) <= now()->timestamp)
             {
                 $this->deleteOverturned($url);
                 $this->postWaiting($url);
@@ -65,6 +72,11 @@ class UpsetAlertDelivery
         }
 
         return ['posted' => $this->posted, 'deleted' => $this->deleted];
+    }
+
+    private function isWebAddress(string $url): bool
+    {
+        return in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true) && parse_url($url, PHP_URL_HOST);
     }
 
     private function record(): void
@@ -141,7 +153,8 @@ class UpsetAlertDelivery
         {
             $response = $this->http()->delete("{$url}/messages/{$alert->discord_message_id}");
         }
-        catch (ConnectionException)
+        // A reset connection is not turned into a ConnectionException by Laravel.
+        catch (ConnectionException | TransferException)
         {
             // Safe to repeat, whether or not Discord got it.
             $this->retryLater($alert, 'Could not reach Discord');
@@ -270,7 +283,7 @@ class UpsetAlertDelivery
         {
             $response = $this->http()->withQueryParameters(['wait' => 'true'])->post($url, $payload);
         }
-        catch (ConnectionException $e)
+        catch (ConnectionException | TransferException $e)
         {
             $this->stopped = true;
 
@@ -342,11 +355,12 @@ class UpsetAlertDelivery
     }
 
     /** curl reports how much of the request went out; without that figure, assume it was sent. */
-    private function neverSent(ConnectionException $e): bool
+    private function neverSent(ConnectionException|TransferException $e): bool
     {
-        $previous = $e->getPrevious();
+        $cause = $e instanceof ConnectionException ? $e->getPrevious() : $e;
 
-        return $previous instanceof ConnectException && ($previous->getHandlerContext()['request_size'] ?? null) === 0;
+        return ($cause instanceof ConnectException || $cause instanceof RequestException)
+            && ($cause->getHandlerContext()['request_size'] ?? null) === 0;
     }
 
     private function retryLater(UpsetAlert $alert, string $error): void
