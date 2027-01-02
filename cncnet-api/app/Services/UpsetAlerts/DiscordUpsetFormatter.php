@@ -77,7 +77,7 @@ class DiscordUpsetFormatter
                 $country = ' (' . ($flag ? "{$flag} " : '') . "{$country})";
             }
 
-            return "{$marker} {$name}{$country}" . sprintf(' **%+d**', $row->points);
+            return sprintf('%s **%+d** ', $marker, $row->points) . $name . $country;
         })->implode("\n");
     }
 

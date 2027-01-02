@@ -63,8 +63,8 @@ class DiscordUpsetFormatterTest extends TestCase
         $embed = $this->payload($game)['embeds'][0];
         $fields = $this->fields($this->payload($game));
 
-        $this->assertSame("🟢 alice (🇮🇶 Iraq) **+92**\n🟢 bob (🇺🇸 America) **+92**", $fields['🏆 Winners']);
-        $this->assertSame("🔴 carol (🇨🇺 Cuba) **-78**\n🔴 dave (🇫🇷 France) **-78**", $fields['💀 Losers']);
+        $this->assertSame("🟢 **+92** alice (🇮🇶 Iraq)\n🟢 **+92** bob (🇺🇸 America)", $fields['🏆 Winners']);
+        $this->assertSame("🔴 **-78** carol (🇨🇺 Cuba)\n🔴 **-78** dave (🇫🇷 France)", $fields['💀 Losers']);
         $this->assertSame('Yin Yang LE', $fields['🗺️ Map']);
         $this->assertSame('05:32', $fields['⏱️ Duration']);
         $this->assertSame(route('ladder.game', [$this->history->short, 'ra2-2v2', $game->id]), $embed['url']);
@@ -76,7 +76,7 @@ class DiscordUpsetFormatterTest extends TestCase
         $game = $this->makeUpsetGame();
         $this->setCountry($game, 'bob', 42);
 
-        $this->assertSame("🟢 alice **+92**\n🟢 bob **+92**", $this->fields($this->payload($game))['🏆 Winners']);
+        $this->assertSame("🟢 **+92** alice\n🟢 **+92** bob", $this->fields($this->payload($game))['🏆 Winners']);
     }
 
     public function test_the_message_is_titled_as_an_upset_alert_with_a_gold_side_bar(): void
@@ -113,7 +113,7 @@ class DiscordUpsetFormatterTest extends TestCase
         $game = $this->makeUpsetGame();
         $this->setCountry($game, 'alice', $country);
 
-        $this->assertStringStartsWith("🟢 alice ({$shown}) **+92**\n", $this->fields($this->payload($game))['🏆 Winners']);
+        $this->assertStringStartsWith("🟢 **+92** alice ({$shown})\n", $this->fields($this->payload($game))['🏆 Winners']);
     }
 
     public static function durations(): array
@@ -200,7 +200,7 @@ class DiscordUpsetFormatterTest extends TestCase
 
         $payload = $this->payload($game);
 
-        $this->assertStringStartsWith('🟢 \_\_x\`\[y\] **+92**', $this->fields($payload)['🏆 Winners']);
+        $this->assertStringStartsWith('🟢 **+92** \_\_x\`\[y\]', $this->fields($payload)['🏆 Winners']);
         $this->assertSame(['parse' => []], $payload['allowed_mentions']);
     }
 
